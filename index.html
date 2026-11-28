@@ -223,9 +223,6 @@ body.focus .legend{padding-right:12px}
 .legend span{display:inline-flex; align-items:center; gap:6px}
 .legend i{width:10px; height:10px; border-radius:50%; background:var(--c); display:inline-block}
 .legend b{color:var(--ink); font-weight:650}
-.sync-pill{position:fixed; right:16px; bottom:calc(16px + env(safe-area-inset-bottom, 0px)); z-index:60; box-shadow:0 4px 14px rgba(0,0,0,.35)}
-.sync-pill[hidden]{display:none}
-@media (max-width: 700px){ .sync-pill{bottom:calc(76px + env(safe-area-inset-bottom, 0px))} }
 .rotate-hint{display:none; margin:0 0 8px; font-size:12px; color:var(--muted)}
 @media (orientation: portrait) and (max-width: 700px){ .rotate-hint{display:block} }
 /* the neck stays pinned to the top while it's shown; hidden, its "Show neck" bar scrolls away with the page */
@@ -1128,7 +1125,6 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 </style>
 </head>
 <body>
-<button type="button" class="btn primary sync-pill" id="syncPill" hidden title="Connect to Google to sync">☁ Sync</button>
 <p class="rotate-hint">Turn your phone sideways to see the whole neck. You can also swipe the neck left and right.</p>
 
 <div class="neck-wrap">
@@ -1776,13 +1772,13 @@ function pluckAt(midi, when, gain = 0.32){
   src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = gain; src.connect(g); g.connect(master);
   src.start(Math.max(when, a.currentTime));
 }
-function pluck(midi, delay = 0, force, snd){
+function pluck(midi, delay = 0, force, snd, dest){
   if (!state.sound && !force) return;
   try {
     const a = getAudio(); if (!a) return;
     const play = () => {
       const src = a.createBufferSource(), g = a.createGain(), v = gsVoice(midi, snd || gsNow());
-      src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = 0.32; src.connect(g); g.connect(master);
+      src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = 0.32; src.connect(g); g.connect(typeof dest === 'function' ? dest() || master : dest || master);
       src.start(a.currentTime + delay + 0.005);
     };
     // never queue notes on a suspended context: they would all fire at once when it wakes up
@@ -3282,7 +3278,7 @@ function keysVoice(a, dest, snd, p, t0, dur, vel, srcs, pfn){
 function keysPlayNow(tr, p, vel){
   const a = getAudio(); if (!a) return; if (a.state !== 'running') a.resume().catch(() => {});
   const W = tr.url && wamI[tr.id]; if (W && W.inst) { try { if (!W.dest) W.inst.audioNode.connect(master); W.inst.audioNode.scheduleEvents({type:'wam-midi', time:a.currentTime, data:{bytes:[0x90, p, vel || 100]}}, {type:'wam-midi', time:a.currentTime + 0.45, data:{bytes:[0x80, p, 0]}}); } catch (e) {} return; }
-  keysVoice(a, master, tr.snd || 'piano', p, a.currentTime + 0.01, 0.4, vel || 100, []);
+  keysVoice(a, tbTapDest(), tr.snd || 'piano', p, a.currentTime + 0.01, 0.4, vel || 100, []);      // through the track's pedals
 }
 /* the keyboard, where the neck is: the notes at the cursor are lit */
 function keysBoardHtml(tr){
@@ -3487,7 +3483,7 @@ function tbPut(s, f, fromNeck){
     if (T.kind === 'drums' && !off && (s === 2 || s === 3)) c.n = c.n.filter(q => q.s !== 5 - s);      // the hi-hat is open or closed, not both
   });
   tbc.s = s;
-  if (!off) { const wt = T.track && T.track.kind === 'wam' && wamI[T.track.id]; if (T.kind === 'drums') drumHit(s, 0, null, '', kitCur()); else if (wt && wt.inst) { const nn = tunOf(T.track)[s] + f, a = getAudio(); try { if (!wt.dest) wt.inst.audioNode.connect(master); wt.inst.audioNode.scheduleEvents({type:'wam-midi', time:a.currentTime, data:{bytes:[0x90, nn, 100]}}, {type:'wam-midi', time:a.currentTime + 0.5, data:{bytes:[0x80, nn, 0]}}); } catch (e) {} } else pluck(tunOf(T.track)[s] + f, 0, false, gsOf(T.track || {kind:'gtr', snd:T.gsnd})); if (fromNeck && state.tabAdv) tbc.c = Math.min(tbc.c + 1, T.cols.length); }
+  if (!off) { const wt = T.track && T.track.kind === 'wam' && wamI[T.track.id]; if (T.kind === 'drums') drumHit(s, 0, null, '', kitCur(), tbTapDest()); else if (wt && wt.inst) { const nn = tunOf(T.track)[s] + f, a = getAudio(); try { if (!wt.dest) wt.inst.audioNode.connect(master); wt.inst.audioNode.scheduleEvents({type:'wam-midi', time:a.currentTime, data:{bytes:[0x90, nn, 100]}}, {type:'wam-midi', time:a.currentTime + 0.5, data:{bytes:[0x80, nn, 0]}}); } catch (e) {} } else pluck(tunOf(T.track)[s] + f, 0, false, gsOf(T.track || {kind:'gtr', snd:T.gsnd}), tbTapDest); if (fromNeck && state.tabAdv) tbc.c = Math.min(tbc.c + 1, T.cols.length); }
 }
 function tbTech(t){
   if ((tbDoc() || {}).kind) return;
@@ -3743,6 +3739,19 @@ function revIR(a, size){
   revIRs.set(key, {ctx:a, buf}); return buf;
 }
 /* the sound of a tab, on any audio context: live (the speakers) or offline (a WAV). S: {srcs, mix, dr, au} it fills in. */
+/* a note tapped on the neck goes through its track's pedals, volume and pan, as it sounds when the tab plays (it used to
+   go straight to the speakers, so a delay or reverb was only heard on playback). Playing: into the track as it plays. */
+let tbPv = null;
+function tbTapDest(){
+  const T = tbTab(), L = fxLane(), a = getAudio(); if (!T || !L || !a) return master;
+  if (tbp.on && tbp.mix && tbp.mix[L.id]) return tbp.mix[L.id].in;
+  const key = L.id + '|' + JSON.stringify(L.fx || null) + '|' + L.vol + '|' + L.pan + '|' + T.bpm;
+  if (!tbPv || tbPv.key !== key || tbPv.a !== a) {
+    if (tbPv) { const m = tbPv.S.mix[tbPv.id]; if (m) { try { m.g.disconnect(); if (m.p) m.p.disconnect(); } catch (e) {} } }      // the old one's tail rings out as it's cut: fine, it's a tap
+    const S = {srcs:[], mix:{}, dr:0, au:0}; tbPv = {key, a, S, id:L.id, inp:tbEngine(a, master, S).out(L, T)};
+  }
+  return tbPv.inp;
+}
 function tbEngine(a, M, S){
   /* each track's way out: its effects, then volume and pan */
   const out = (L, T) => {
@@ -4102,7 +4111,7 @@ function handleTab(act, b){
       if (tr.seq) break; const r = seqFrom(tr, tbTab(), 4); tbEditTab(() => { tr.seq = r.seq; seqApply(tr, tbTab()); }); tbc.c = Math.min(tbc.c, tr.cols.length); if (r.off) toast(r.off + ' hit' + (r.off > 1 ? 's' : '') + ' moved onto the grid of 16ths'); break; }
     case 'tbseq': { const tr = T.track, sq = tr && tr.seq; if (!sq) break; const s = +b.dataset.s, i = +b.dataset.i, k = sq.h.findIndex(e => e[0] === s && e[1] === i), was = k >= 0 ? sq.h[k][2] || '' : null;
       tbEditTab(() => { if (k >= 0) sq.h.splice(k, 1); if (was !== seqHit) { sq.h.push(seqHit ? [s, i, seqHit] : [s, i]); } seqApply(tr, tbTab()); });
-      if (was !== seqHit) drumHit(s, 0, null, seqHit, kitCur()); break; }
+      if (was !== seqHit) drumHit(s, 0, null, seqHit, kitCur(), tbTapDest()); break; }
     case 'tbseqhit': seqHit = v === 'a' || v === 'g' ? v : ''; break;
     case 'tbseqclear': { const tr = T.track; if (!tr || !tr.seq) break; tbEditTab(() => { tr.seq.h = []; seqApply(tr, tbTab()); }); break; }
     case 'tbseqres': { const tr = T.track, sq = tr && tr.seq, r2 = +v; if (!sq || ![2, 3, 4].includes(r2) || r2 === sq.res) break;
@@ -8654,7 +8663,7 @@ try { if (navigator.storage && navigator.storage.persist) navigator.storage.pers
 lessonsToNps();
 if (state.guideBack) guideRestore();      // the page closed in the middle of a guide: put the neck back
 // small read-only hook for automated tests and the browser console
-window.fretboardAtlas = {get state(){ return state; }, get sheetsOn(){ return tbSheetsOn; }, set sheetsOn(v){ tbSheetsOn = !!v; }, get sheet(){ return tbSh; }, get fabOpen(){ return fabOpen; }, tbDoc, tbTab, tbClean, wamMore:WAM_MORE, env:{at:envAt, shape:envShape, pts:envPts, touch:wamTouch}, mic:{open:openMic, side:micSide, fill:micListFill}, gs:{SND:GSND, buf:gsBuf, bad:gsBad, busy:gsBusy, hooks:gsHooks, load:gsLoad, voice:gsVoice, of:gsOf, swap:tbNeckSwap}, keys:{kst, put:keysPut, voice:keysVoice, end:tbEndOf, clean:keysClean}, wam:{hooks:wamHooks, remember:wamRemember, dockSize:wamDockSize, I:wamI, FX:wamFx, fxList:wamFxList, get all(){ return wamAll; }, set all(v){ wamAll = v; }, load:wamLoad, spans:tbSpans, get cat(){ return wamCat; }, set cat(v){ wamCat = v; }, get show(){ return wamShow; }}, get tbWavErr(){ return tbWavErr; }, midiOf, midiBytes, wavOf, tbEngine, envAt, fxOf, tbLength, tba, tbAudC, tbClipFromTake, tbLanes, DK, drumHit, kitSvg, kitS, kitSet, kitClear, kitNew, kitDelete, kitLoadAll, BUILT, kitBuiltLoad, kitSound, fs, fsSearch, fsUse, get kits(){ return kits; }, get kitHits(){ return kitHits; }, tbText, tbParse, get tbc(){ return tbc; }, get tbp(){ return tbp; }, get tabs(){ return tabs; }, arpShape, scalePositions, scaleRun, chordSemis:t => CHORDS[t].labels.map(semi), rollProgression, makeBuf, pluckRate:m => makeBuf(m).rate, getAudio:() => getAudio(), findChords, loopSlot, snapshot, applySnapshot, snapLink, unb64url, get saves(){ return saves; }, setSide:v => setSide(v), get side(){ return side; }, get landscape(){ return landQ.matches; }, tick:() => { tickUI(); quizTick(); }, get metronomeOn(){ return metro.on; },
+window.fretboardAtlas = {get state(){ return state; }, tapDest:tbTapDest, get sheetsOn(){ return tbSheetsOn; }, set sheetsOn(v){ tbSheetsOn = !!v; }, get sheet(){ return tbSh; }, get fabOpen(){ return fabOpen; }, tbDoc, tbTab, tbClean, wamMore:WAM_MORE, env:{at:envAt, shape:envShape, pts:envPts, touch:wamTouch}, mic:{open:openMic, side:micSide, fill:micListFill}, gs:{SND:GSND, buf:gsBuf, bad:gsBad, busy:gsBusy, hooks:gsHooks, load:gsLoad, voice:gsVoice, of:gsOf, swap:tbNeckSwap}, keys:{kst, put:keysPut, voice:keysVoice, end:tbEndOf, clean:keysClean}, wam:{hooks:wamHooks, remember:wamRemember, dockSize:wamDockSize, I:wamI, FX:wamFx, fxList:wamFxList, get all(){ return wamAll; }, set all(v){ wamAll = v; }, load:wamLoad, spans:tbSpans, get cat(){ return wamCat; }, set cat(v){ wamCat = v; }, get show(){ return wamShow; }}, get tbWavErr(){ return tbWavErr; }, midiOf, midiBytes, wavOf, tbEngine, envAt, fxOf, tbLength, tba, tbAudC, tbClipFromTake, tbLanes, DK, drumHit, kitSvg, kitS, kitSet, kitClear, kitNew, kitDelete, kitLoadAll, BUILT, kitBuiltLoad, kitSound, fs, fsSearch, fsUse, get kits(){ return kits; }, get kitHits(){ return kitHits; }, tbText, tbParse, get tbc(){ return tbc; }, get tbp(){ return tbp; }, get tabs(){ return tabs; }, arpShape, scalePositions, scaleRun, chordSemis:t => CHORDS[t].labels.map(semi), rollProgression, makeBuf, pluckRate:m => makeBuf(m).rate, getAudio:() => getAudio(), findChords, loopSlot, snapshot, applySnapshot, snapLink, unb64url, get saves(){ return saves; }, setSide:v => setSide(v), get side(){ return side; }, get landscape(){ return landQ.matches; }, tick:() => { tickUI(); quizTick(); }, get metronomeOn(){ return metro.on; },
   get quiz(){ return quiz; }, clickFor:(t, m) => clickFor(t, m || state.metro), ladderBpm,
   get loop(){ return loop; }, get drone(){ return drone; }, get log(){ return practiceLog; }, progressionChords, phraseFor, phrLoad, get phrFavs(){ return phrFavs; }, phrFavOk, get sp(){ return sp; }, cpAnalyze, cpOptions, cpKeys, cpKind, cpTension, CP_T, cpPlay, analyzeTime, tcSegs, tcNext, get tc(){ return tc; }, set tc(v){ tc = v; }, get tcLast(){ return tcLast; }, set tcLast(v){ tcLast = v; }, tcEnd, get timeLog(){ return timeLog; }, get takes(){ return takes; }, get rec(){ return rec; }, takeBlob, takesLoad, get cal(){ return cal; }, logStats, loopTick, rollItem, npsClean, lessonsToNps, scalePosFor, itemLike, pinVoicings, pinVoicing, pinMidis, backingChords, CHORD_ORDER, GUIDE, guideRef, guideChords, guideLine, get guide(){ return guide; }, LESSON_SCALE_GROUPS, bestScale, guideTones, voiceLead, leadText, homeScale, scalesForChord, followView, loopShape, loopPaint, SCALES_:SCALES, CHORDS_:CHORDS, get review(){ return review; }, set review(v){ review = v; }, reviewGrade, reviewStats, buildToday, quizGrade, itemFromKey,
   get answers(){ return answers; }, quizAgg, weakness, quizNext:() => quizNext(),
@@ -8942,16 +8951,14 @@ function syncSignOut(){
 }
 const syncAgo = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(ts).toLocaleDateString(); };
 function syncUi(){
-  const t = $('#syncText'), b = $('#syncBtn'), o = $('#syncOut'), p = $('#syncPill'); if (!t) return;
+  const t = $('#syncText'), b = $('#syncBtn'), o = $('#syncOut'); if (!t) return;
   const live = SYNC.token && Date.now() < SYNC.exp;
-  t.textContent = !SYNC.linked ? 'Google sync: off' : SYNC.busy ? 'Google sync: syncing…' : SYNC.err ? 'Google sync: ' + SYNC.err : live ? 'Google sync: on' + (SYNC.last ? ' · synced ' + syncAgo(SYNC.last) : '') : 'Google sync: tap Sync to connect';
+  t.textContent = !SYNC.linked ? 'Google sync: off' : SYNC.busy ? 'Google sync: syncing…' : SYNC.err ? 'Google sync: ' + SYNC.err : live ? 'Google sync: on' + (SYNC.last ? ' · synced ' + syncAgo(SYNC.last) : '') : 'Google sync: signed out. Tap Sync now to connect again';
   b.textContent = SYNC.linked ? 'Sync now' : 'Sign in with Google'; o.hidden = !SYNC.linked;
-  p.hidden = !(SYNC.linked && !live);
 }
 function syncGo(){ if (SYNC.linked && SYNC.token && Date.now() < SYNC.exp) syncRun(); else syncSignIn(); }
 $('#syncBtn').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); syncGo(); });
 $('#syncOut').addEventListener('click', e => { e.preventDefault(); e.stopPropagation(); syncSignOut(); });
-$('#syncPill').addEventListener('click', syncGo);
 $('#menu').addEventListener('toggle', () => { if ($('#menu').open) { syncGis().catch(() => {}); syncUi(); } });
 document.addEventListener('visibilitychange', () => { if (!SYNC.linked) return; if (document.visibilityState === 'visible') { syncUi(); syncSoon(300); } else if (SYNC.token) syncSoon(0); });
 addEventListener('online', () => { if (SYNC.linked) syncSoon(300); });
