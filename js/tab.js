@@ -35,12 +35,76 @@ function tbCleanCols(cs, dr){
     return Object.assign({d:c.d, n}, typeof c.lab === 'string' && c.lab.trim() ? {lab:c.lab.trim().slice(0, 24)} : {}, !dr && c.pm === true ? {pm:true} : {});
   });
 }
+/* ---- clips: a track's notes are in clips, each with its own start (ticks), so a song is laid out like a DAW's: a verse
+   here, the chorus there, a fill in bar 16. clip: {id, at, cols} (a neck or drum track; a drum clip may be a step pattern,
+   seq) or {id, at, notes} (keys). The tab's own guitar keeps its clips in T.gclips; an audio track's clips are slices of takes.
+   Code that knows only one clip still works: a track (and the tab, for its guitar) answers .cols, .notes, .seq and .at
+   (.gat) with its first clip's. Those aren't saved; but saved tabs keep a copy of the first clip there too, so an older
+   version of the app (on another device, say) still opens them. ---- */
+const TB_CF = ['cols', 'notes', 'seq', 'at'], tbLiveDone = new WeakSet();
+const tbMkClip = (kind, id, at) => Object.assign({id:id || 1}, at ? {at} : {}, kind === 'keys' ? {notes:[]} : {cols:[]});
+/* the first clip's field, as the track's own (it makes the clip if there's none yet) */
+function tbAcc(o, list, f, name, kind){
+  Object.defineProperty(o, name || f, {configurable:true, enumerable:false,
+    get(){ const c = list()[0]; return !c ? (f === 'cols' || f === 'notes' ? [] : f === 'at' ? 0 : undefined) : f === 'at' ? c.at || 0 : c[f]; },
+    set(v){ const L = list(); if (!L.length) L.push(tbMkClip(kind())); const c = L[0]; if (v === undefined || (f === 'at' && !v)) delete c[f]; else c[f] = v; }});
+}
+function tbLiveTrack(tr){
+  if (!tr || typeof tr !== 'object' || tr.kind === 'audio' || tbLiveDone.has(tr)) return tr; tbLiveDone.add(tr);
+  if (!Array.isArray(tr.clips) || !tr.clips.length) {      // an older track: one stream of notes, from where it starts
+    const c = Object.assign({id:1}, tr.at ? {at:tr.at} : {}, tr.kind === 'keys' ? {notes:Array.isArray(tr.notes) ? tr.notes : []} : {cols:Array.isArray(tr.cols) ? tr.cols : []}, tr.seq ? {seq:tr.seq} : {}); tr.clips = [c]; }
+  TB_CF.forEach(f => { delete tr[f]; tbAcc(tr, () => tr.clips, f, f, () => tr.kind); });
+  Object.defineProperty(tr, 'toJSON', {configurable:true, enumerable:false, value(){ const o = Object.assign({}, this), c = this.clips[0] || {};      // and its first clip's notes where an older version looks for them
+    if (this.kind === 'keys') o.notes = c.notes || []; else o.cols = c.cols || []; if (c.at) o.at = c.at; if (c.seq) o.seq = c.seq; return o; }});
+  return tr;
+}
+function tbLive(T){
+  if (!T || typeof T !== 'object') return T;
+  if (!tbLiveDone.has(T)) { tbLiveDone.add(T);
+    if (!Array.isArray(T.gclips) || !T.gclips.length) T.gclips = [Object.assign({id:1}, T.gat ? {at:T.gat} : {}, {cols:Array.isArray(T.cols) ? T.cols : []})];
+    delete T.cols; delete T.gat; tbAcc(T, () => T.gclips, 'cols', 'cols', () => 'gtr'); tbAcc(T, () => T.gclips, 'at', 'gat', () => 'gtr');
+    Object.defineProperty(T, 'toJSON', {configurable:true, enumerable:false, value(){ const o = Object.assign({}, this), c = this.gclips[0] || {}; o.cols = c.cols || []; if (c.at) o.gat = c.at; return o; }}); }
+  (T.tracks || []).forEach(tbLiveTrack);
+  return T;
+}
+/* a lane's clips, as one stream to play (or measure, or draw): each clip at its start, rests between, and a clip that
+   runs into the next stops there (the later one wins, as in a DAW) */
+function tbMerge(kind, clips){
+  const cs = (clips || []).filter(Boolean).slice().sort((x, y) => (x.at || 0) - (y.at || 0)); if (!cs.length) return {at:0, cols:[], notes:[]};
+  if (kind === 'keys') return {at:0, cols:[], notes:cs.flatMap(c => (c.notes || []).map(n => [n[0] + (c.at || 0), n[1], n[2], n[3]])).sort((x, y) => x[0] - y[0])};
+  const at0 = cs[0].at || 0, cols = []; let t = at0;
+  cs.forEach((c, i) => { const s = c.at || 0, nx = cs[i + 1] ? cs[i + 1].at || 0 : Infinity;
+    if (s > t) { cols.push({d:s - t, n:[]}); t = s; }      // silence up to it
+    for (const col of c.cols || []) { if (t >= nx) break; const d = Math.min(col.d, nx - t); cols.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; } });
+  return {at:at0, cols, notes:[]};
+}
+const tbClipsOf = (T, id) => !T ? [] : id ? (((T.tracks || []).find(x => x.id === id) || {}).clips || []) : (T.gclips || []);
+/* the clip being written on each track (by tab and track), else its first */
+const tbClipSel = {};
+function tbClipCur(T, id){ const cs = tbClipsOf(T, id), k = T.id + ':' + id; let c = cs.find(x => x.id === tbClipSel[k]); if (!c) { c = cs[0]; if (c) tbClipSel[k] = c.id; } return c || null; }
+/* a stand-in for a track (or the tab) whose notes are one clip's: everything else is the track's own */
+function tbClipView(o, c, isTab){
+  const own = isTab ? {cols:'cols', gat:'at', at:'at'} : {cols:'cols', notes:'notes', seq:'seq', at:'at'};
+  return new Proxy(o, {
+    get(t, k){ if (k === '__clip') return c; if (k === '__real') return t; const f = own[k]; return f ? (f === 'at' ? c.at || 0 : f === 'cols' || f === 'notes' ? c[f] || ((f === 'cols' ? c.notes : c.cols) ? [] : (c[f] = [])) : c[f]) : t[k]; },
+    set(t, k, v){ const f = own[k]; if (f) { if (v === undefined || (f === 'at' && !v)) delete c[f]; else c[f] = v; } else t[k] = v; return true; },
+    deleteProperty(t, k){ const f = own[k]; if (f) delete c[f]; else delete t[k]; return true; },
+    has(t, k){ return !!own[k] || k in t; }
+  });
+}
+/* a track's clips, cleaned (an older track's one stream becomes its first clip) */
+function tbCleanNClips(x){
+  const kind = x.kind, src = Array.isArray(x.clips) && x.clips.length && !x.clips.some(c => c && c.take != null) ? x.clips : [{id:1, at:x.at, cols:x.cols, notes:x.notes, seq:x.seq}], ids = new Set();
+  const out = src.filter(c => c && typeof c === 'object').slice(0, 64).map(c => { let id = num(c.id, 1, 9e15, 0); if (!id || ids.has(id)) { id = 1; while (ids.has(id)) id++; } ids.add(id);
+    return Object.assign({id}, num(c.at, 1, 1e7, 0) ? {at:c.at} : {}, kind === 'keys' ? {notes:keysClean(c.notes)} : {cols:tbCleanCols(c.cols, kind === 'drums')}, kind === 'drums' && seqClean(c.seq) ? {seq:seqClean(c.seq)} : {}, typeof c.name === 'string' && c.name.trim() ? {name:c.name.trim().slice(0, 30)} : {}); });
+  return out.length ? out : [tbMkClip(kind)];
+}
 function tbClean(t){
-  if (!t || typeof t !== 'object' || !Array.isArray(t.cols)) return null;
+  if (!t || typeof t !== 'object' || !(Array.isArray(t.cols) || Array.isArray(t.gclips))) return null;
   const ids = new Set(), tracks = (Array.isArray(t.tracks) ? t.tracks : []).filter(x => x && TB_KINDS[x.kind] && num(x.id, 1, 9e15, 0) && !ids.has(x.id) && ids.add(x.id)).slice(0, 12)
-    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30), cols:x.kind === 'audio' ? [] : tbCleanCols(x.cols, x.kind === 'drums')}, x.kind === 'audio' ? {clips:tbCleanClips(x.clips)} : {}, x.kind === 'keys' ? Object.assign({notes:keysClean(x.notes)}, ['piano', 'ep', 'organ', 'synth', 'pad'].includes(x.snd) ? {snd:x.snd} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, num(x.at, 1, 1e7, 0) ? {at:x.at} : {}, x.kind === 'drums' && seqClean(x.seq) ? {seq:seqClean(x.seq)} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}));
-  return Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), cols:tbCleanCols(t.cols, false)},
-    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, num(t.gat, 1, 1e7, 0) ? {gat:t.gat} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 13)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, tracks.length ? {tracks} : {});
+    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad'].includes(x.snd) ? {snd:x.snd} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}));
+  return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat})},
+    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 13)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, tracks.length ? {tracks} : {}));
 }
 let tabs = [];
 /* reading saved tabs: one at a time, so a tab that can't be read stays as it was instead of taking the others with it;
@@ -54,21 +118,23 @@ try {
   }
 } catch (e) {}
 function storeTabs(){ syncDirty(); try { localStorage.setItem(TABKEY, JSON.stringify(tabs)); } catch (e) { toast('Could not save: the browser storage is full.'); } }
-const tbTab = () => tabs.find(t => t.id === state.tabCur) || null;
+const tbTab = () => tbLive(tabs.find(t => t.id === state.tabCur) || null);
 /* ---- the tab's tracks. The guitar is the tab's own columns; the others are in T.tracks. tbDoc() is the track being
    written: the tab itself for the guitar, or a stand-in for another track that shares the tab's name, tempo and beats. ---- */
 const tbTrack = T => T && state.tabTrack ? (T.tracks || []).find(x => x.id === state.tabTrack) || null : null;
 let tbVw = null;
 function tbDoc(){
-  const T = tbTab(), tr = tbTrack(T); if (!tr) return T;
-  if (tbVw && tbVw.T === T && tbVw.tr === tr) return tbVw.v;
+  const T = tbTab(); if (!T) return T; const tr = tbTrack(T), c = tr && tr.kind === 'audio' ? null : tbClipCur(T, tr ? tr.id : 0);      // the clip being written
+  if (tbVw && tbVw.T === T && tbVw.tr === tr && tbVw.c === c) return tbVw.v;
+  if (!tr) { const v = c ? tbClipView(T, c, true) : T; tbVw = {T, tr, c, v}; return v; }      // the tab's own guitar: the tab, its notes the clip's
+  const tv = c ? tbClipView(tr, c) : tr;
   // another guitar track works like the first (no kind); an audio track has clips, not columns
-  const v = {kind:tr.kind === 'gtr' || tr.kind === 'wam' ? undefined : tr.kind, track:tr, get id(){ return T.id; }, get name(){ return T.name; }, set name(x){ T.name = x; }, get bpm(){ return T.bpm; }, set bpm(x){ T.bpm = x; },
-    get beats(){ return T.beats; }, set beats(x){ T.beats = x; }, get cols(){ return tr.kind === 'audio' ? [] : tr.cols; }, set cols(x){ if (tr.kind !== 'audio') tr.cols = x; }};
-  tbVw = {T, tr, v}; return v;
+  const v = {kind:tr.kind === 'gtr' || tr.kind === 'wam' ? undefined : tr.kind, track:tv, get id(){ return T.id; }, get name(){ return T.name; }, set name(x){ T.name = x; }, get bpm(){ return T.bpm; }, set bpm(x){ T.bpm = x; },
+    get beats(){ return T.beats; }, set beats(x){ T.beats = x; }, get cols(){ return tr.kind === 'audio' ? [] : tv.cols; }, set cols(x){ if (tr.kind !== 'audio') tv.cols = x; }};
+  tbVw = {T, tr, c, v}; return v;
 }
 /* every track as a lane to play: the tab's own guitar (id 0) first. Mixer: vol 0-1.5, pan -1..1, mute, solo. */
-const tbLanes = T => [{id:0, kind:'gtr', name:'Guitar', cols:T.cols, snd:T.gsnd, mute:!!T.gmute, solo:!!T.gsolo, vol:T.gvol == null ? 1 : T.gvol, pan:T.gpan || 0, fx:T.gfx, env:T.genv, at:T.gat || 0}].concat((T.tracks || []).map(x => Object.assign({vol:1, pan:0}, x)));
+const tbLanes = T => (tbLive(T), [Object.assign({id:0, kind:'gtr', name:'Guitar', snd:T.gsnd, mute:!!T.gmute, solo:!!T.gsolo, vol:T.gvol == null ? 1 : T.gvol, pan:T.gpan || 0, fx:T.gfx, env:T.genv, clips:T.gclips || []}, tbMerge('gtr', T.gclips))].concat((T.tracks || []).map(x => x.kind === 'audio' ? Object.assign({vol:1, pan:0}, x) : Object.assign({vol:1, pan:0}, x, tbMerge(x.kind, x.clips)))));      // a track's clips, as one stream
 const tbHeard = (T, L) => !L.mute && (!tbLanes(T).some(x => x.solo) || L.solo);      // with any track soloed, only those
 /* is there anything to play, from this tick on (in a track that's heard)? */
 const tbHas = (T, tick) => !!T && tbLanes(T).some(L => { if (!tbHeard(T, L)) return false; if (L.kind === 'audio') return (L.clips || []).length > 0; if (L.kind === 'keys') return (L.notes || []).some(n => n[0] + (L.at || 0) >= tick); const st = tbStarts(L), o = L.at || 0; return L.cols.some((c, k) => c.n.length && st[k] + o >= tick); });
@@ -91,14 +157,41 @@ function tbGoTrack(id){
 }
 const TB_MAXTR = 12;
 const tbKindName = k => ({gtr:'Guitar', bass:'Bass', drums:'Drums', audio:'Audio', wam:'Instrument', keys:'Keys'})[k] || 'Track';
-function tbTracksHtml(T){
+/* ---- the clips of the track being written: pick one (it's what the editor writes), a new one after the last, a copy
+   of this one after it, or take it away. Each is named by the bar it starts on. ---- */
+const tbClipLen = (kind, c) => kind === 'keys' ? keysEnd({notes:c.notes || []}) : (c.cols || []).reduce((a, x) => a + x.d, 0);
+function tbClipBar(T){
+  const tr = tbTrack(T), id = tr ? tr.id : 0; if (tr && tr.kind === 'audio') return '';
+  const cs = tbClipsOf(T, id).slice().sort((x, y) => (x.at || 0) - (y.at || 0)), cur = tbClipCur(T, id), bt = T.beats * TQ, kind = tr ? tr.kind : 'gtr';
+  const name = c => c.name || 'Bar ' + (Math.floor((c.at || 0) / bt) + 1), bars = c => Math.max(1, Math.ceil(tbClipLen(kind, c) / bt));
+  return `<div class="row tbtracks tbclips"><span class="info">Clips</span><div class="seg wrapseg" aria-label="Its clips">${cs.map(c => `<button type="button" data-act="tbnclip" data-v="${c.id}" aria-pressed="${c === cur}" title="${esc(name(c))}: ${bars(c)} bar${bars(c) > 1 ? 's' : ''}">${esc(name(c))}</button>`).join('')}</div>
+    <button type="button" class="chip" data-act="tbnclipnew" title="A new, empty clip after the last one">＋ Clip</button><button type="button" class="chip" data-act="tbnclipdup" title="A copy of this clip, right after it">⧉ Copy</button>${cs.length > 1 ? `<button type="button" class="ib" data-act="tbnclipdel" aria-label="${tbDelArm === 'cl' + (cur || {}).id ? 'Tap again to take this clip away' : 'Take this clip away'}">${tbDelArm === 'cl' + (cur || {}).id ? '✕?' : '✕'}</button>` : ''}</div>`;
+}
+/* the clip actions; true when they've drawn the screen themselves */
+function tbClipAct(act, v){
+  const T = tbTab(); if (!T) return false; const tr = tbTrack(T), id = tr ? tr.id : 0; if (tr && tr.kind === 'audio') return false;
+  const kind = tr ? tr.kind : 'gtr', bt = T.beats * TQ, cs = tbClipsOf(T, id), cur = tbClipCur(T, id), next = () => cs.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+  const go = c => { tbClipSel[T.id + ':' + id] = c.id; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; tbSel = null; kst.at = 0; kst.sel = -1; };
+  if (act === 'tbnclip') { const c = cs.find(x => x.id === +v); if (c) go(c); return false; }
+  if (act === 'tbnclipnew') { const end = cs.reduce((m, c) => Math.max(m, (c.at || 0) + Math.max(bt, tbClipLen(kind, c))), 0),      /* an empty clip takes a bar */ at = Math.ceil(end / bt) * bt, c = tbMkClip(kind, next(), at);
+    tbEditTab(X => { tbClipsOf(X, id).push(c); }); go(c); toast('A new clip at bar ' + (at / bt + 1)); return false; }
+  if (act === 'tbnclipdup') { if (!cur) return false; const c = JSON.parse(JSON.stringify(cur)); c.id = next(); c.at = (cur.at || 0) + Math.max(1, Math.ceil(tbClipLen(kind, cur) / bt)) * bt; delete c.name;
+    tbEditTab(X => { const L = tbClipsOf(X, id); L.filter(x => (x.at || 0) >= c.at).forEach(x => { x.at = (x.at || 0) + (c.at - (cur.at || 0)); });      // what came after moves along to make room
+      L.push(c); }); go(c); toast('Copied to bar ' + (c.at / bt + 1)); return false; }
+  if (act === 'tbnclipdel') { if (!cur || cs.length < 2) return false; if (tbDelArm !== 'cl' + cur.id) { tbDelArm = 'cl' + cur.id; return false; } tbDelArm = null;
+    const rest = cs.filter(x => x !== cur).sort((x, y) => (x.at || 0) - (y.at || 0)), prev = rest.filter(x => (x.at || 0) <= (cur.at || 0)).pop() || rest[0];
+    tbEditTab(X => { const L = tbClipsOf(X, id), k = L.findIndex(x => x.id === cur.id); if (k >= 0) L.splice(k, 1); }); go(prev); return false; }
+  return false;
+}
+function tbTracksHtml(T){ return tbTracksRow(T) + tbClipBar(T); }
+function tbTracksRow(T){
   const tr = T.tracks || [], cur = tbTrack(T), id = cur ? cur.id : 0, L = tbMixGet(T, id);
   const one = x => `<button type="button" data-act="tbtrack" data-v="${x.id}" aria-pressed="${id === x.id}">${x.kind === 'audio' ? '<span aria-hidden="true">〰 </span>' : ''}${esc(x.name)}${x.mute ? ' <span aria-label="(muted)">🔇</span>' : ''}${x.solo ? ' <span class="solo" aria-label="(solo)">S</span>' : ''}</button>`;
   return `<div class="row nw tbtracks">${tbViewSeg()}</div><div class="row nw tbtracks"><div class="seg wrapseg" aria-label="Track">${tbOrder(T, tbLanes(T)).map(one).join('')}</div></div>
     <div class="row tbtracks tbadd">${tr.length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}" title="${k === 'audio' ? 'A track to record onto, played with the tab' : k === 'wam' ? 'A track played by a plugin instrument (a Web Audio Module)' : 'Another ' + tbKindName(k).toLowerCase() + ' track, played with the tab'}">＋ ${tbKindName(k)}</button>`).join('') : ''}
     <button type="button" class="chip${L.mute ? ' sel' : ''}" data-act="tbmutetrack" aria-pressed="${L.mute}" title="Leave this track out when the tab plays">Mute</button>
     <button type="button" class="chip${L.solo ? ' sel' : ''}" data-act="tbsolotrack" aria-pressed="${L.solo}" title="Hear only the soloed tracks">Solo</button>
-    ${L.kind === 'drums' ? `<div class="seg" aria-label="How the drums are written"><button type="button" data-act="tbseqmode" data-v="steps" aria-pressed="${!!L.seq}" title="A looping pattern of steps">Steps</button><button type="button" data-act="tbseqmode" data-v="tab" aria-pressed="${!L.seq}" title="Column by column, for fills and odd rhythms">Tab</button></div>` : ''}
+    ${L.kind === 'drums' ? `<div class="seg" aria-label="How the drums are written"><button type="button" data-act="tbseqmode" data-v="steps" aria-pressed="${!!(tbClipCur(T, id) || {}).seq}" title="A looping pattern of steps">Steps</button><button type="button" data-act="tbseqmode" data-v="tab" aria-pressed="${!(tbClipCur(T, id) || {}).seq}" title="Column by column, for fills and odd rhythms">Tab</button></div>` : ''}
     ${cur ? `<button type="button" class="ib" data-act="tbtrackdel" aria-label="${tbDelArm === 'tr' + cur.id ? 'Tap again to delete' : 'Delete'} the ${esc(cur.name)} track">${tbDelArm === 'tr' + cur.id ? 'Delete?' : '✕'}</button>` : ''}</div>`;
 }
 /* the mixer: a row a track, with its name, mute, solo, volume and pan. The sliders change a playing tab as you move them. */
@@ -767,7 +860,7 @@ function tbNeckCols(notes, tun){
 function tbNeckSwap(tr, to){
   const from = tunOf(tr); if (to === 'bass') tr.rep = 'bass'; else delete tr.rep; delete tr.snd;
   const tn = tunOf(tr), sh = to === 'bass' ? -12 : 12, fits = (s, p) => tn[s] != null && p - tn[s] >= 0 && p - tn[s] <= 24;
-  tr.cols.forEach(c => { const used = new Set(), n = [];
+  (tr.clips || []).flatMap(cl => cl.cols || []).forEach(c => { const used = new Set(), n = [];      // every clip's columns
     c.n.slice().sort((x, y) => x.s - y.s).forEach(q => {
       let p = from[q.s] + (q.t === 'x' ? 0 : q.f) + sh, s = fits(q.s, p) && !used.has(q.s) ? q.s : -1;
       for (let o = 0; s < 0 && o < 3; o++) { for (let k = tn.length - 1; k >= 0; k--) if (!used.has(k) && fits(k, p)) { s = k; break; } if (s < 0) p += p < tn[0] ? 12 : -12; }
@@ -784,9 +877,11 @@ const tbRepOf = tr => tr.kind === 'keys' ? 'keys' : tbIsBass(tr) ? 'bass' : 'gtr
 const tbRepHtml = tr => { const rep = tbRepOf(tr); return `<div class="row nw"><span class="rl">Write it on</span><div class="seg" aria-label="What it's written on">${[['gtr', 'Guitar neck'], ['bass', 'Bass neck'], ['keys', 'Keys']].map(([k, t]) => `<button type="button" data-act="tbrep" data-v="${k}" aria-pressed="${rep === k}">${t}</button>`).join('')}</div></div>`; };
 function tbRep(tr, to){
   const from = tbRepOf(tr); if (from === to || !['gtr', 'bass', 'keys'].includes(to)) return false;
-  const notes = from === 'keys' ? (tr.notes || []).map(n => n.slice()) : tbSpans(tr).map(([s, e, p, v]) => [s, e - s, p, v]);
-  if (to === 'keys') { tr.kind = 'keys'; tr.notes = notes; tr.cols = []; delete tr.rep; }
-  else { tr.kind = 'wam'; if (to === 'bass') tr.rep = 'bass'; else delete tr.rep; tr.cols = tbNeckCols(notes, tunOf(tr)); delete tr.notes; delete tr.snd; }
+  const real = tr.__real || tr, clips = real.clips || [];
+  // each clip's notes, as pitches and times (read while it's still what it was)
+  const notes = clips.map(c => from === 'keys' ? (c.notes || []).map(n => n.slice()) : tbSpans({kind:real.kind, rep:real.rep, cols:c.cols || []}).map(([s, e, p, v]) => [s, e - s, p, v]));
+  if (to === 'keys') { real.kind = 'keys'; delete real.rep; clips.forEach((c, i) => { c.notes = notes[i]; delete c.cols; delete c.seq; }); }
+  else { real.kind = 'wam'; if (to === 'bass') real.rep = 'bass'; else delete real.rep; delete real.snd; const tun = tunOf(real); clips.forEach((c, i) => { c.cols = tbNeckCols(notes[i], tun); delete c.notes; }); }
   return true;
 }
 /* stop every plugin's notes (the tab stopped) */
@@ -1015,15 +1110,28 @@ function tbLaneEnd(T, L){
   const spt = 60 / T.bpm / TQ; if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
   return tbEndOf(T, L);
 }
-/* a small picture of a track: its notes, hits or takes */
+/* a lane's clips, each as it plays: from its start, and stopping where the next one starts */
+function tbClipSegs(kind, clips){
+  const cs = (clips || []).filter(Boolean).slice().sort((x, y) => (x.at || 0) - (y.at || 0));
+  return cs.map((c, i) => { const s = c.at || 0, nx = cs[i + 1] ? cs[i + 1].at || 0 : Infinity;
+    if (kind === 'keys') { const ns = (c.notes || []).filter(n => s + n[0] < nx); return {c, at:s, notes:ns, end:Math.min(nx, Math.max(s + TQ, s + keysEnd({notes:ns})))}; }
+    const cols = []; let t = s; for (const col of c.cols || []) { if (t >= nx) break; const d = Math.min(col.d, nx - t); cols.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; }
+    return {c, at:s, cols, end:Math.min(nx, Math.max(t, s + TQ))}; });
+}
+/* a small picture of a track: each clip (a box, its notes, hits or waveform in it) */
 function tbMini(T, L, W, H){
-  const off = L.at || 0, X = t => ((off + t) * TL_PX).toFixed(1); let s = '';
-  if (L.kind === 'audio') (L.clips || []).forEach(c => { const A = tbAudC[c.take], d = tbClipDur(c) || 4 * 60 / T.bpm, w = d / (60 / T.bpm / TQ) * TL_PX; s += `<rect x="${(c.at * TL_PX).toFixed(1)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip"/>`;
-    if (A && A.peaks) { let p = ''; const N = A.peaks.length, cols = Math.max(2, Math.floor(w / 3)); for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor((c.off / A.buf.duration + d / A.buf.duration * x / cols) * N))] * (H / 2 - 5); p += `M${(c.at * TL_PX + x * 3).toFixed(1)} ${H / 2 - v}V${H / 2 + v}`; } s += `<path d="${p}" class="mwave"/>`; }
-    else if (!A) tbAudLoad(c.take); });
-  else if (L.kind === 'keys') { const ns = L.notes || []; if (ns.length) { const lo = Math.min(...ns.map(n => n[2])), hi = Math.max(...ns.map(n => n[2])) + 1, rh = (H - 6) / Math.max(12, hi - lo); ns.forEach(n => { s += `<rect x="${X(n[0])}" y="${(3 + (hi - 1 - n[2]) * rh).toFixed(1)}" width="${Math.max(2, n[1] * TL_PX - 1).toFixed(1)}" height="${Math.max(2, rh - 0.5).toFixed(1)}" class="mnote"/>`; }); } }
-  else { const st = tbStarts(L), dr = L.kind === 'drums', rows = dr ? 9 : tunOf(L).length, rh = (H - 6) / rows;
-    L.cols.forEach((c, k) => c.n.forEach(q => { const r = dr ? DROWS.indexOf(q.s) : rows - 1 - q.s; s += `<rect x="${X(st[k])}" y="${(3 + r * rh).toFixed(1)}" width="${Math.max(2, c.d * TL_PX - 1).toFixed(1)}" height="${Math.max(2, rh - 1).toFixed(1)}" class="mnote${q.t === 'g' ? ' g' : ''}"/>`; })); }
+  const X = t => (t * TL_PX).toFixed(1), sel = (tbTrack(T) || {id:0}).id === L.id ? (L.kind === 'audio' ? tba.clip : (tbClipCur(T, L.id) || {}).id) : null; let s = '';
+  if (L.kind === 'audio') (L.clips || []).forEach(c => { const A = tbAudC[c.take], d = tbClipDur(c) || 4 * 60 / T.bpm, w = d / (60 / T.bpm / TQ) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
+    if (A && A.peaks) { let p = ''; const N = A.peaks.length, cols = Math.max(2, Math.floor(w / 3)); for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor((c.off / A.buf.duration + d / A.buf.duration * x / cols) * N))] * (H / 2 - 5); p += `M${(c.at * TL_PX + x * 3).toFixed(1)} ${H / 2 - v}V${H / 2 + v}`; } g += `<path d="${p}" class="mwave"/>`; }
+    else if (!A) tbAudLoad(c.take);
+    s += `<g data-tlclip="${c.id}">${g}</g>`; });
+  else { const many = (L.clips || []).length > 1;
+    tbClipSegs(L.kind, L.clips).forEach(({c, at, cols, notes, end}) => {
+      let g = many || c.id === sel ? `<rect x="${X(at)}" y="1" width="${Math.max(4, (end - at) * TL_PX - 1).toFixed(1)}" height="${H - 2}" rx="4" class="mbox${c.id === sel && many ? ' sel' : ''}"/>` : '';      // one clip on its own: no box, as before
+      if (L.kind === 'keys') { if (notes.length) { const lo = Math.min(...notes.map(n => n[2])), hi = Math.max(...notes.map(n => n[2])) + 1, rh = (H - 6) / Math.max(12, hi - lo); notes.forEach(n => { g += `<rect x="${X(at + n[0])}" y="${(3 + (hi - 1 - n[2]) * rh).toFixed(1)}" width="${Math.max(2, n[1] * TL_PX - 1).toFixed(1)}" height="${Math.max(2, rh - 0.5).toFixed(1)}" class="mnote"/>`; }); } }
+      else { const st = tbStarts({cols}), dr = L.kind === 'drums', rows = dr ? 9 : tunOf(L).length, rh = (H - 6) / rows;
+        cols.forEach((col, k) => col.n.forEach(q => { const r = dr ? DROWS.indexOf(q.s) : rows - 1 - q.s; g += `<rect x="${X(at + st[k])}" y="${(3 + r * rh).toFixed(1)}" width="${Math.max(2, col.d * TL_PX - 1).toFixed(1)}" height="${Math.max(2, rh - 1).toFixed(1)}" class="mnote${q.t === 'g' ? ' g' : ''}"/>`; })); }
+      s += `<g data-tlclip="${c.id}">${g}</g>`; }); }
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
 }
 function tbListHtml(T){
@@ -1031,39 +1139,45 @@ function tbListHtml(T){
   const end = Math.max(8 * bt, ...lanes.map(L => tbLaneEnd(T, L))), bars = Math.ceil(end / bt) + 2, W = Math.round(bars * bt * TL_PX), H = 40;
   let ruler = ''; for (let b = 0; b < bars; b++) ruler += `<span style="left:${(b * bt * TL_PX).toFixed(1)}px">${b + 1}</span>`;
   const row = L => `<div class="tlane${L.id === cur ? ' cur' : ''}${L.mute ? ' muted' : ''}" data-tl="${L.id}">
-      <div class="tlhead"><span class="tlgrip" data-tlgrip="${L.id}" aria-label="Drag to move ${esc(L.name)} up or down" title="Drag up or down">≡</span><button type="button" class="tlname" data-act="tbtlopen" data-v="${L.id}" title="Open ${esc(L.name)}">${esc(L.name)}<small>${L.kind === 'drums' ? (L.seq ? 'steps' : 'drums') : L.kind === 'audio' ? 'audio' : L.kind === 'wam' ? esc(L.plug || 'instrument') : L.kind === 'keys' ? (L.url ? esc(L.plug || 'plugin') : 'keys') : 'guitar'}</small></button>
+      <div class="tlhead"><span class="tlgrip" data-tlgrip="${L.id}" aria-label="Drag to move ${esc(L.name)} up or down" title="Drag up or down">≡</span><button type="button" class="tlname" data-act="tbtlopen" data-v="${L.id}" title="Open ${esc(L.name)}">${esc(L.name)}<small>${L.kind === 'drums' ? ((L.clips || []).some(c => c.seq) ? 'steps' : 'drums') : L.kind === 'audio' ? 'audio' : L.kind === 'wam' ? esc(L.plug || 'instrument') : L.kind === 'keys' ? (L.url ? esc(L.plug || 'plugin') : 'keys') : 'guitar'}</small></button>
         <button type="button" class="ib${L.mute ? ' sel' : ''}" data-act="tbmixmute" data-v="${L.id}" aria-pressed="${L.mute}" aria-label="Mute ${esc(L.name)}">M</button><button type="button" class="ib${L.solo ? ' sel' : ''}" data-act="tbmixsolo" data-v="${L.id}" aria-pressed="${L.solo}" aria-label="Solo ${esc(L.name)}">S</button></div>
       <div class="tlbody" data-tlbody="${L.id}" style="width:${W}px">${tbMini(T, L, W, H)}</div></div>`;
   return `<div class="tlist" id="tlist"><div class="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead"></div><div class="tlbars" style="width:${W}px">${ruler}<b class="tlph" id="tlph" hidden></b></div></div>${lanes.map(row).join('')}</div></div></div>
     <span class="hint tip">Drag a track’s strip sideways to move it in time, a bar at a time; drag its ≡ to put it higher or lower. Tap a name to pick that track, double tap a strip (or hold it) to open it.</span>`;
 }
-/* dragging in the tracklist */
+/* dragging in the tracklist: a clip along (a bar at a time), the strip between clips moves the whole track, ≡ up or
+   down. A tap on a clip picks it (the one the editor writes); hold it, or double tap, to open it. */
 let tlDrag = null;
+const tbClipList = (X, id) => id ? ((X.tracks || []).find(x => x.id === id) || {}).clips || [] : (X.gclips || []);
+function tbClipPick(id, clip){ const T = tbTab(); if (!T) return; const L = id ? (T.tracks || []).find(x => x.id === id) : null; if (L && L.kind === 'audio') tba.clip = clip; else tbClipSel[T.id + ':' + id] = clip; }
 document.addEventListener('pointerdown', e => {
   const grip = e.target.closest && e.target.closest('[data-tlgrip]'), body = !grip && e.target.closest && e.target.closest('[data-tlbody]'); if (!grip && !body) return;
-  const id = +(grip ? grip.dataset.tlgrip : body.dataset.tlbody), lane = e.target.closest('.tlane');
-  tlDrag = {id, kind:grip ? 'v' : 'h', x0:e.clientX, y0:e.clientY, lane, moved:false, hold:setTimeout(() => { if (tlDrag && !tlDrag.moved) { const d = tlDrag; tlDrag = null; tbTlOpen(d.id); } }, 550)};
+  const id = +(grip ? grip.dataset.tlgrip : body.dataset.tlbody), lane = e.target.closest('.tlane'), cg = body && e.target.closest('[data-tlclip]'), clip = cg ? +cg.dataset.tlclip : null;
+  tlDrag = {id, clip, cg, kind:grip ? 'v' : 'h', x0:e.clientX, y0:e.clientY, lane, moved:false, hold:setTimeout(() => { if (tlDrag && !tlDrag.moved) { const d = tlDrag; tlDrag = null; if (d.clip != null) tbClipPick(d.id, d.clip); tbTlOpen(d.id); } }, 550)};
   try { (grip || body).setPointerCapture(e.pointerId); } catch (x) {}
   if (grip) e.preventDefault();
 });
 document.addEventListener('pointermove', e => {
   if (!tlDrag) return; const d = tlDrag, dx = e.clientX - d.x0, dy = e.clientY - d.y0;
   if (!d.moved && Math.hypot(dx, dy) < 8) return; if (!d.moved) { d.moved = true; clearTimeout(d.hold); }
-  if (d.kind === 'h') { const T = tbTab(), bt = T.beats * TQ, bars = Math.round(dx / (bt * TL_PX)), L = tbLanes(T).find(x => x.id === d.id), off = L ? (L.kind === 'audio' ? Math.min(...(L.clips || []).map(c => c.at), 1e9) : (L.at || 0)) : 0;
-    d.bars = Math.max(-Math.floor((off === 1e9 ? 0 : off) / bt), bars); d.lane.querySelector('svg').style.transform = `translateX(${d.bars * bt * TL_PX}px)`; }
+  if (d.kind === 'h') { const T = tbTab(), bt = T.beats * TQ, bars = Math.round(dx / (bt * TL_PX)), cs = tbClipList(T, d.id), mine = d.clip != null ? cs.filter(c => c.id === d.clip) : cs, off = mine.length ? Math.min(...mine.map(c => c.at || 0)) : 0;
+    d.bars = Math.max(-Math.floor(off / bt), bars); const px = d.bars * bt * TL_PX;
+    if (d.clip != null && d.cg) d.cg.setAttribute('transform', `translate(${px} 0)`); else d.lane.querySelector('svg').style.transform = `translateX(${px}px)`; }
   else { d.lane.style.transform = `translateY(${dy}px)`; d.lane.classList.add('drag'); d.dy = dy; }
 });
 document.addEventListener('pointerup', () => {
-  if (!tlDrag) return; const d = tlDrag; tlDrag = null; clearTimeout(d.hold); if (!d.moved) return;
+  if (!tlDrag) return; const d = tlDrag; tlDrag = null; clearTimeout(d.hold);
   const T = tbTab(); if (!T) return;
+  if (!d.moved) { if (d.kind === 'h' && d.clip != null) { tbClipPick(d.id, d.clip); render(); } return; }      // a tap on a clip: it's the one written
   if (d.kind === 'h' && d.bars) { const bt = T.beats * TQ, dt = d.bars * bt;
-    tbEditTab(X => { if (!d.id) { X.gat = Math.max(0, (X.gat || 0) + dt); if (!X.gat) delete X.gat; return; } const tr = X.tracks.find(x => x.id === d.id); if (!tr) return;
-      if (tr.kind === 'audio') (tr.clips || []).forEach(c => { c.at = Math.max(0, c.at + dt); }); else { tr.at = Math.max(0, (tr.at || 0) + dt); if (!tr.at) delete tr.at; } }); }
+    tbEditTab(X => { const tr = d.id ? (X.tracks || []).find(x => x.id === d.id) : null, audio = tr && tr.kind === 'audio';
+      tbClipList(X, d.id).filter(c => d.clip == null || c.id === d.clip).forEach(c => { c.at = Math.max(0, (c.at || 0) + dt); if (!c.at && !audio) delete c.at; }); });
+    if (d.clip != null) tbClipPick(d.id, d.clip); }
   if (d.kind === 'v' && d.id) { const lanes = tbOrder(T, tbLanes(T)).map(x => x.id), from = lanes.indexOf(d.id), to = Math.max(1, Math.min(lanes.length - 1, from + Math.round((d.dy || 0) / (d.lane.offsetHeight || 46))));
     if (to !== from) tbEditTab(X => { lanes.splice(from, 1); lanes.splice(to, 0, d.id); X.order = lanes.filter(x => x); }); }
   if (tbp.on && !tbp.rec) tbStart(0); render();
 });
-document.addEventListener('dblclick', e => { const b = e.target.closest && e.target.closest('[data-tlbody]'); if (b) tbTlOpen(+b.dataset.tlbody); });
+document.addEventListener('dblclick', e => { const b = e.target.closest && e.target.closest('[data-tlbody]'); if (!b) return; const cg = e.target.closest('[data-tlclip]'); if (cg) tbClipPick(+b.dataset.tlbody, +cg.dataset.tlclip); tbTlOpen(+b.dataset.tlbody); });
 function tbTlOpen(id){ state.tabView = 'edit'; tbGoTrack(id); render(); }
 const tbViewSeg = () => `<div class="seg" aria-label="View"><button type="button" data-act="tbview" data-v="list" aria-pressed="${state.tabView === 'list'}" title="Every track on one timeline">▦ Tracks</button><button type="button" data-act="tbview" data-v="edit" aria-pressed="${state.tabView !== 'list'}" title="The track being written">✎ Edit</button></div>`;
 function tbListPage(TT, list){
@@ -1206,7 +1320,7 @@ function tbEdit(fn){ const T = tbDoc(); if (!T) return; tbUndo.push(JSON.stringi
 function tbUndoDo(redo){
   const T = tbTab(), from = redo ? tbRedo : tbUndo, to = redo ? tbUndo : tbRedo; if (!T || !from.length) return false;
   to.push(JSON.stringify(T)); const o = tbClean(JSON.parse(from.pop()));
-  if (o) { Object.assign(T, o, {id:T.id}); if (!o.tracks) delete T.tracks; ['gmute', 'gsolo', 'gvol', 'gpan', 'gfx', 'genv', 'gat', 'order'].forEach(k => { if (o[k] == null) delete T[k]; }); }
+  if (o) { Object.assign(T, o, {id:T.id}); if (!o.tracks) delete T.tracks; ['gmute', 'gsolo', 'gvol', 'gpan', 'gfx', 'genv', 'gsnd', 'order'].forEach(k => { if (o[k] == null) delete T[k]; }); }      // (its clips come with it; gat and cols are its first clip's)
   if (state.tabTrack && !tbTrack(T)) state.tabTrack = 0;
   tbc.c = Math.min(tbc.c, tbDoc().cols.length); storeTabs(); return true;
 }
@@ -1714,7 +1828,7 @@ function tbStart(from, opt){
   const E = tbEngine(a, master, tbp), click = E.click;
   const cycle = (t0, first) => {
     const T = tbTab(), A = tbDoc(); if (!tbp.on || !T || !A) { tbStop(); return; }
-    const aoff = A.track ? A.track.at || 0 : T.gat || 0, k0 = Math.min(from, A.cols.length), tk0 = opt.tick != null ? opt.tick : tbStarts(A)[k0] + aoff;
+    const aoff = A.track ? A.track.at || 0 : A.gat || 0,      /* where the clip being written starts */ k0 = Math.min(from, A.cols.length), tk0 = opt.tick != null ? opt.tick : tbStarts(A)[k0] + aoff;
     if (!opt.rec && !tbHas(T, tk0)) { tbStop(); return; }
     const spt = 60 / T.bpm / TQ, bt = T.beats * TQ;
     let t = t0;
@@ -1961,6 +2075,7 @@ function handleTab(act, b){
     case 'tbwamlist': wamCatalog(); return true;
     case 'tbprojout': projExport(tbTab()); return true;
     case 'tbkeep': storeKeep(true); return true;
+    case 'tbnclip': case 'tbnclipnew': case 'tbnclipdup': case 'tbnclipdel': tbClipAct(act, v); break;
     case 'tbfab': fabOpen = !fabOpen; break;
     case 'tbsheet': tbSh = tbSh === v ? null : v; fabOpen = false; break;      // open its panel (the bar folds back to its one button), or close it
     case 'tbsheetx': tbSh = null; break;

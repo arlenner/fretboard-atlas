@@ -626,6 +626,10 @@ body.pv-done .neck-wrap{display:none !important}
 .tlbody .mnote{fill:var(--accent)}
 .tlbody .mnote.g{opacity:.45}
 .tlbody .mclip{fill:color-mix(in srgb, var(--accent) 18%, var(--surface)); stroke:color-mix(in srgb, var(--accent) 60%, var(--line))}
+.tlbody .mbox{fill:color-mix(in srgb, var(--accent) 9%, transparent); stroke:color-mix(in srgb, var(--accent) 45%, var(--line)); stroke-width:1}      /* a clip, when a track has more than one */
+.tlbody .mbox.sel, .tlbody .mclip.sel{stroke:var(--accent); stroke-width:2}
+.tlbody [data-tlclip]{cursor:grab}
+.tbclips .seg button{font-size:12px}
 .tlbody .mwave{stroke:var(--accent); stroke-width:1; fill:none}
 @media (max-width: 560px){ .tlhead{width:104px; flex-wrap:wrap; row-gap:2px; padding:3px 4px} .tlname{flex:1 1 70px} .tlane .tlhead .ib{min-width:26px; height:22px; padding:0 4px; font-size:11px} .tlane .tlhead .ib:first-of-type{margin-left:20px} }
 .wamgui{overflow:auto; max-height:70vh; border:1px solid var(--line); border-radius:10px; background:#111; margin:6px 0; padding:4px}
