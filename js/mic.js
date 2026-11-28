@@ -693,18 +693,24 @@ async function takeStart(over){
     const a = await audioForMic(r.stream), R = {stream:r.stream, chunks:[], nodes:[], mime, owned:null};
     let out = r.stream;
     const one = micSide(a, r.stream);      // an interface's input 1 or 2: that side only, in the middle
-    if (c.mix && ov !== 'track') {       // the mic arrives late, so the backing is held back by the same delay
+    if (state.recQ === 'wav' && recOk(a)) {      // lossless: the input's own samples (and the backing, held back by the mic's delay, if it's mixed in)
+      const sum = a.createGain(); one.node.connect(sum); R.nodes = one.nodes.concat([sum]);
+      if (c.mix && ov !== 'track') { const d = a.createDelay(1); d.delayTime.value = Math.max(0, Math.min(0.9, (state.micCal ? state.micCal.ms : 0) / 1000)); bus.connect(d); d.connect(sum); R.nodes.push(d); R.bus = bus; R.delay = d; }
+      R.wk = await recBegin(a, sum); R.mime = 'audio/wav';
+    } else if (c.mix && ov !== 'track') {       // the mic arrives late, so the backing is held back by the same delay
       const dest = a.createMediaStreamDestination(), d = a.createDelay(1);
       d.delayTime.value = Math.max(0, Math.min(0.9, (state.micCal ? state.micCal.ms : 0) / 1000));
       one.node.connect(dest); bus.connect(d); d.connect(dest); R.nodes = one.nodes.concat([d]); R.bus = bus; R.delay = d; out = dest.stream;
     } else if (one.picked) { const dest = a.createMediaStreamDestination(); one.node.connect(dest); R.nodes = one.nodes; out = dest.stream; }
     else one.nodes.forEach(n => { try { n.disconnect(); } catch (e) {} });
-    R.mr = new MediaRecorder(out, Object.assign({audioBitsPerSecond:state.recQ === 'high' ? 320000 : 128000}, mime ? {mimeType:mime} : {}));
-    R.mr.ondataavailable = e => { if (e.data && e.data.size) R.chunks.push(e.data); };
-    R.mr.onstop = () => takeSave(R);
-    R.mr.onerror = () => takeStop();
+    if (!R.wk) {      // compressed, by the browser's own recorder
+      R.mr = new MediaRecorder(out, Object.assign({audioBitsPerSecond:state.recQ === 'high' ? 320000 : 128000}, mime ? {mimeType:mime} : {}));
+      R.mr.ondataavailable = e => { if (e.data && e.data.size) R.chunks.push(e.data); };
+      R.mr.onstop = () => takeSave(R);
+      R.mr.onerror = () => takeStop();
+    }
     r.stream.getAudioTracks().forEach(t => { t.onended = () => { if (rec === R) takeStop(); }; });
-    R.mr.start(1000); R.t0 = Date.now(); rec = R;
+    if (R.mr) R.mr.start(1000); R.t0 = Date.now(); rec = R;
     if (ov === 'track') { const T = tbTab(), A = tbDoc(); if (loop.on) loopStop(); if (metro.on) metroStop(); R.recA = getAudio().currentTime; R.tab = T.id; R.trk = A.track.id; tbStart(0, {rec:true, tick:tba.at}); R.owned = 'track'; R.base = tbp.base; R.tk0 = tbp.tk0; R.song = song || T.name + ' · ' + A.track.name; }
     else if (ov === 'tab') { const T = tbTab(); if (loop.on) loopStop(); if (metro.on) metroStop(); tbStart(0); R.owned = 'tab'; R.song = song || T.name; }
     else if (ov === 'loop') { if (!loop.on) { const had = metro.on; loopStart(true); R.owned = had ? 'loop' : 'both'; } R.song = song || loop.chords.slice(0, 8).map(x => x.name).join(' ') + (loop.chords.length > 8 ? ' …' : ''); }
@@ -718,15 +724,18 @@ function takeStop(){
   if (!rec) return;
   const R = rec; rec = null; R.ms = Date.now() - R.t0;
   if (R.owned === 'both' || R.owned === 'loop') { if (loop.on) loopStop(); } else if (R.owned === 'metro' && metro.on) metroStop(); else if ((R.owned === 'tab' || R.owned === 'track') && tbp.on) tbStop(true);
-  try { if (R.mr.state !== 'inactive') R.mr.stop(); else takeSave(R); } catch (e) { takeSave(R); }
+  if (R.wk) recEnd(R.wk).then(x => { R.wav = x; takeSave(R); });
+  else try { if (R.mr.state !== 'inactive') R.mr.stop(); else takeSave(R); } catch (e) { takeSave(R); }
   releaseWake(); render();
 }
 async function takeSave(R){
   if (R.saved) return; R.saved = true; if (rec === R) { rec = null; R.ms = Date.now() - R.t0; }
   try { if (R.bus) R.bus.disconnect(R.delay); R.nodes.forEach(n => n.disconnect()); } catch (e) {}
   closeMic(R.stream);
-  const blob = new Blob(R.chunks, {type:(R.mr.mimeType || R.mime || 'audio/webm').split(';')[0]});
+  const blob = R.wav ? R.wav.blob : new Blob(R.chunks, {type:((R.mr && R.mr.mimeType) || R.mime || 'audio/webm').split(';')[0]});
+  if (R.wav) { R.ms = Math.round(R.wav.dur * 1000); if (R.wav.start != null) R.recA = R.wav.start; }      // lossless: its length, and the exact time its first sample came in (so it lines up to the sample)
   if (R.ms < 1000 || !blob.size) { toast('Too short to keep.'); render(); return; }
+  if (!takes.length) storeKeep(false);      // the first take: ask the browser to keep them
   const meta = {id:Date.now(), ts:R.t0, ms:R.ms, song:R.song || 'Free take', bpm:R.bpm || null, star:false, size:blob.size, mime:blob.type};
   try { await takeTx((m, b) => { m.put(meta); b.put(blob, meta.id); }, 'readwrite'); takes.push(meta); toast('Take saved'); }
   catch (e) { meta.mem = blob; takes.push(meta); toast('This browser would not store the take. Download it before closing the page.'); }
@@ -755,7 +764,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 async function takeShare(t){
   let bl = null; try { bl = await takeBlob(t); } catch (e) {}
   if (!bl) { toast('That recording is no longer in this browser.'); return; }
-  const d = new Date(t.ts), ext = /mp4/.test(t.mime) ? 'm4a' : /ogg/.test(t.mime) ? 'ogg' : 'webm', name = `${t.song.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 50) || 'take'} ${dayKey(t.ts)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.${ext}`;
+  const d = new Date(t.ts), ext = /wav/.test(t.mime) ? 'wav' : /mp4/.test(t.mime) ? 'm4a' : /ogg/.test(t.mime) ? 'ogg' : 'webm', name = `${t.song.replace(/[\\/:*?"<>|]/g, '').trim().slice(0, 50) || 'take'} ${dayKey(t.ts)} ${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}.${ext}`;
   const file = new File([bl], name, {type:t.mime});
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({files:[file]})) { try { await navigator.share({files:[file]}); return; } catch (e) { if (e && e.name === 'AbortError') return; } }
   const u = URL.createObjectURL(bl), a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 5000);

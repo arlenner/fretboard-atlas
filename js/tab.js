@@ -1782,7 +1782,7 @@ const TB_SHEETS = [
   ['env', '〰', 'Envelopes', ['tbenv']],
   ['snd', '🎸', 'Sound', ['tbgsnd', 'tbwam', 'tbkit']],
   ['exp', '⤓', 'Export', ['tbexp']],
-  ['tab', '⚙', 'Tab', ['tbset', 'tbmore', 'tbtext', 'tblist']]
+  ['tab', '⚙', 'Tab', ['tbset', 'tbmore', 'tbproj', 'tbtext', 'tblist']]
 ];
 let sheetCap = null, fabOpen = false, tbSh = null, tbSheetsOn = true;      // (tests of what's in the panels can have them on the page instead)      // while the tab is drawn: what goes in the panel; is the bar of buttons open
 function renderTab(){
@@ -1869,6 +1869,7 @@ function renderTabPage(){
       <div class="row"><button type="button" class="chip${state.tabClick ? ' sel' : ''}" data-act="tbclick" aria-pressed="${!!state.tabClick}" title="A click on every beat">Click</button>
         <button type="button" class="chip${state.tabCount ? ' sel' : ''}" data-act="tbcount" aria-pressed="${!!state.tabCount}" title="One bar of clicks first">Count in</button>
         <button type="button" class="chip tog${state.tabFromCur ? ' sel' : ''}" data-act="tbfromcur" aria-pressed="${!!state.tabFromCur}" title="Play starts where the cursor is, not at the beginning">Play from the cursor</button></div>`)}
+    ${tbProjHtml(TT)}
     ${fold('tbtext', 'Copy or paste text tab', '', `<div class="row"><button type="button" class="btn" data-act="tbcopy">Copy as text</button></div>${imp}`)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}
     ${dr ? `<span class="hint tip">On a keyboard: click the tab, then 1 to 9 hit the ${DK.map(x => x.name.toLowerCase()).join(', ')}. G makes the drum at the cursor a ghost note, A an accent. Arrows move, Delete removes, R makes a rest, + and − change the length, Space plays, Ctrl+Z undoes.</span>` : `<span class="hint tip">On a keyboard: click the tab, then arrows move, numbers type a fret (two quickly for 10 and up), H P S B V X mark a technique, N and A natural and pinch harmonics, M palm-mutes, O mutes the ringing note at the cursor, Delete removes, R makes a rest, + and − change the length, Space plays, Ctrl+Z undoes. Play, tempo and loop are under the neck. Shift with the arrows (or a click) selects; Ctrl+C, X and V copy, cut and paste.</span>`}
@@ -1958,6 +1959,8 @@ function handleTab(act, b){
     case 'tbseqbeat': { const tr = T.track, sq = tr && tr.seq, P = TB_BEATS[v]; if (!sq || !P) break; const res = TQ / P[1], X = tbTab();
       tbEditTab(() => { const h = []; for (let b2 = 0; b2 < X.beats * sq.bars; b2++) for (let j = 0; j < res; j++) P[2](b2 % X.beats, j).forEach(s => h.push([s, b2 * res + j])); sq.res = res; sq.h = h; seqApply(tr, X); }); break; }
     case 'tbwamlist': wamCatalog(); return true;
+    case 'tbprojout': projExport(tbTab()); return true;
+    case 'tbkeep': storeKeep(true); return true;
     case 'tbfab': fabOpen = !fabOpen; break;
     case 'tbsheet': tbSh = tbSh === v ? null : v; fabOpen = false; break;      // open its panel (the bar folds back to its one button), or close it
     case 'tbsheetx': tbSh = null; break;

@@ -119,7 +119,7 @@ function renderToolbar(){
   document.querySelectorAll('#colorSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.color === state.colorBy)));
   document.querySelectorAll('.tabs button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.grp === grpOf(state.tab))));
   document.body.classList.toggle('focus', focusOn());
-  tuningSel.value = state.tuning; gsndSel.value = gsNow(); $('#setMicCh').value = state.micCh === '1' || state.micCh === '2' ? state.micCh : 'both'; $('#setRecQ').value = state.recQ === 'high' ? 'high' : 'std';
+  tuningSel.value = state.tuning; gsndSel.value = gsNow(); $('#setMicCh').value = state.micCh === '1' || state.micCh === '2' ? state.micCh : 'both'; $('#setRecQ').value = state.recQ;
   $('#setPref').value = state.pref;
   $('#setExt').value = state.extNames;
   $('#setFlip').checked = state.flip;

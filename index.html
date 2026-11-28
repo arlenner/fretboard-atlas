@@ -95,7 +95,7 @@
       <span class="hint mic-help" id="micHelpText" hidden></span>
       <label>Input <select id="setMicIn"><option value="">The system’s input</option></select></label>
       <label>Guitar comes in on <select id="setMicCh"><option value="both">Both sides (a microphone)</option><option value="1">Input 1 (left)</option><option value="2">Input 2 (right)</option></select></label>
-      <label>Recording quality <select id="setRecQ"><option value="std">Standard (128 kbps)</option><option value="high">High (320 kbps)</option></select></label>
+      <label>Recording quality <select id="setRecQ"><option value="wav">Lossless (WAV, 24-bit)</option><option value="high">Compressed, high (320 kbps)</option><option value="std">Compressed, small (128 kbps)</option></select></label>
       <span class="hint">An audio interface (a USB box you plug the guitar into) sounds far better than a headset’s mic. Most put input 1 on the left side only: choose it above and takes come out in the middle. After changing the input, calibrate mic timing again.</span>
       <div class="cal-set"><span id="calText">Mic timing: not calibrated</span><button type="button" class="btn" data-act="calstart">Calibrate</button></div>
       <div class="cal-set"><span id="avText">Sound delay: 0 ms</span><span class="row" style="gap:4px"><button type="button" class="ib" data-act="avlag" data-v="-10" aria-label="10 ms less sound delay">−</button><button type="button" class="ib" data-act="avlag" data-v="10" aria-label="10 ms more sound delay">+</button><button type="button" class="btn" data-act="avcal" id="avTapBtn">Tap along</button></span></div>
@@ -125,6 +125,7 @@
 <script src="js/practice.js"></script>
 <script src="js/mic.js"></script>
 <script src="js/session.js"></script>
+<script src="js/studio.js"></script>
 <script src="js/main.js"></script>
 <script src="js/sync.js"></script>
 </body>

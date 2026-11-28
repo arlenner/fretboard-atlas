@@ -46,7 +46,8 @@ state.layers.forEach(L => {
   L.hidden = L.hidden || []; L.notes = L.notes || [];
 });
 if (!TUNINGS[state.tuning]) state.tuning = 'std'; if (!GSND[state.gsnd] || GSND[state.gsnd].bass) state.gsnd = 'clean';
-if (typeof state.micIn !== 'string' || state.micIn.length > 300) state.micIn = ''; if (!['both', '1', '2'].includes(state.micCh)) state.micCh = 'both'; if (state.recQ !== 'high') state.recQ = 'std';      // the recording input
+if (typeof state.micIn !== 'string' || state.micIn.length > 300) state.micIn = ''; if (!['both', '1', '2'].includes(state.micCh)) state.micCh = 'both'; if (!state.recQv) { state.recQ = 'wav'; state.recQv = 1; }      // recordings: lossless from now on (once; then as chosen)
+if (!['wav', 'high', 'std'].includes(state.recQ)) state.recQ = 'wav';      // the recording input
 state.pins = (Array.isArray(state.pins) ? state.pins : []).filter(p => p && (p.type == null || CHORDS[p.type]));
 if (!['layers','finder','circle','pins','tab','practice'].includes(state.tab)) state.tab = 'layers';
 fixSub();
