@@ -658,6 +658,36 @@ body.pv-done .neck-wrap{display:none !important}
 .pfxrow .ib.sel{background:var(--accent); color:var(--on-accent)}
 .wamsrc{display:block; color:var(--muted); font-size:11px; margin:8px 0 2px}
 .pfxgrp small{display:block; color:var(--muted); font-size:11px; margin:6px 0 2px}
+/* the tools: one round button by the thumb, opening a bar of them; each opens its panel */
+.fab{position:fixed; z-index:45; right:max(14px, env(safe-area-inset-right)); bottom:calc(84px + env(safe-area-inset-bottom)); display:flex; flex-direction:column; align-items:flex-end; gap:10px}
+@media (min-width:900px){ .fab{bottom:24px; right:24px} }
+.fabmain{width:56px; height:56px; border-radius:50%; border:0; background:var(--accent); color:var(--on-accent, #fff); font-size:22px; box-shadow:0 6px 18px rgba(0,0,0,.3); cursor:pointer}
+.fab.open .fabmain{background:var(--surface); color:var(--ink, inherit); border:1px solid var(--line)}
+.fabbar{display:flex; flex-direction:column; align-items:flex-end; gap:8px; animation:fabin .14s ease-out}
+@keyframes fabin{from{opacity:0; transform:translateY(10px)} to{opacity:1; transform:none}}
+.fabact{display:flex; align-items:center; gap:8px; padding:0; border:0; background:none; color:inherit; font:inherit; cursor:pointer}
+.fabl{font-size:12px; font-weight:700; padding:4px 9px; border-radius:999px; background:var(--surface); border:1px solid var(--line); box-shadow:0 2px 8px rgba(0,0,0,.18)}
+.fabi{position:relative; width:46px; height:46px; display:inline-flex; align-items:center; justify-content:center; border-radius:50%; background:var(--surface); border:1px solid var(--line); font-size:20px; box-shadow:0 3px 10px rgba(0,0,0,.22)}
+.fabact.sel .fabi{border:2px solid var(--accent)}
+.fabi em, .shtab em{position:absolute; top:-4px; right:-4px; min-width:17px; height:17px; padding:0 4px; border-radius:9px; background:var(--accent); color:var(--on-accent, #fff); font-size:10px; font-style:normal; font-weight:800; line-height:17px; text-align:center}
+/* a panel: over the lower part of the screen, its own scroll */
+.sheet{position:fixed; z-index:46; left:0; right:0; bottom:0; max-height:58vh; display:flex; flex-direction:column; background:var(--surface); border-top:1px solid var(--line); border-radius:16px 16px 0 0; box-shadow:0 -8px 30px rgba(0,0,0,.28); padding-bottom:env(safe-area-inset-bottom); animation:shin .16s ease-out}
+@keyframes shin{from{transform:translateY(30px); opacity:.4} to{transform:none; opacity:1}}
+@media (min-width:900px){ .sheet{left:auto; right:16px; bottom:16px; width:min(560px, 46vw); max-height:78vh; border-radius:16px; border:1px solid var(--line)} }
+.shgrab{width:40px; height:5px; border-radius:3px; background:var(--line); margin:7px auto 2px; flex:none}
+.shhead{display:flex; align-items:center; gap:6px; padding:2px 10px 4px; flex:none; touch-action:none}
+.shtabs{display:flex; gap:4px; flex:1; overflow-x:auto; scrollbar-width:none}
+.shtab{position:relative; flex:none; width:44px; height:38px; border-radius:10px; border:1px solid transparent; background:none; font-size:19px; cursor:pointer}
+.shtab.sel{border-color:var(--accent); background:color-mix(in srgb, var(--accent) 14%, transparent)}
+.shtitle{display:flex; align-items:baseline; gap:8px; padding:0 14px 4px; flex:none}
+.shtitle small{color:var(--muted)}
+.shbody{overflow:auto; padding:4px 14px 14px; overscroll-behavior:contain}
+.shsec h4{margin:10px 0 6px; font-size:13px}
+.shsec h4 small{font-weight:500; color:var(--muted)}
+.shsec:only-child > h4{display:none}
+.shsec .forw{display:none}      /* the panel's title says which track */
+body.shopen .panel, body.shopen #panel{padding-bottom:58vh}
+@media (min-width:900px){ body.shopen .panel, body.shopen #panel{padding-bottom:0} }
 /* the pedalboard: a colour for each kind of effect */
 .c-drv{--pc:#e8873a} .c-mod{--pc:#9b6ee0} .c-tim{--pc:#3f8fe0} .c-dyn{--pc:#3fae6a} .c-eqf{--pc:#23a39b} .c-plg{--pc:#8a8f98}
 .pedals{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0}
@@ -2687,7 +2717,9 @@ function tbFxHtml(T){
   let grid = ''; for (let x = 0; x <= end + bt; x += TQ) grid += `<line x1="${x * PX}" y1="0" x2="${x * PX}" y2="${H}" class="${x % bt ? 'b' : 'bar'}"/>`;
   const need = {cut:'filter', drv:'drive', dly:'delay', rev:'reverb'}[fxEnv], live = !need || on.some(P => P.k === need);      // an envelope for an effect works on the first one of its kind
   const line = E.length ? `<polyline points="${envPts(E, end + bt).map(q => `${q[0] * PX},${y(q[1])}`).join(' ')}"/>${E.map((q, k) => `<circle cx="${q[0] * PX}" cy="${y(q[1])}" r="6" data-k="${k}"${k === fxPt ? ' class="sel"' : ''}/>`).join('')}` : `<line x1="0" y1="${y(P[3])}" x2="${W}" y2="${y(P[3])}" class="flat"/>`;
-  return fold('tbfx', 'Effects and envelopes', `${esc(L.name)}${on.length ? ' · ' + on.map(fxName).join(', ') : ''}${L.env ? ' · envelopes' : ''}`, `<span class="info">For <b>${esc(L.name)}</b>. Pick a track above to change another.</span>${rows}
+  const forW = `<span class="info forw">For <b>${esc(L.name)}</b>. Pick a track above to change another.</span>`;
+  return fold('tbfx', 'Effects', `${esc(L.name)}${on.length ? ' · ' + on.map(fxName).join(', ') : ' · none'}`, forW + rows)
+    + fold('tbenv', 'Envelopes', `${esc(L.name)}${L.env ? ' · ' + Object.keys(L.env).map(k => ENV_P[k][0]).join(', ') : ''}`, `${forW}
     <div class="row nw"><span class="rl">Envelope</span><div class="seg" aria-label="What the envelope changes">${Object.entries(ENV_P).filter(([k]) => !(k === 'pitch' && L.kind === 'drums')).map(([k, p]) => `<button type="button" data-act="tbenv" data-v="${k}" aria-pressed="${fxEnv === k}">${p[0]}${(L.env || {})[k] ? ' •' : ''}</button>`).join('')}</div>
       ${E.length ? `<button type="button" class="btn" data-act="tbenvclear">Clear</button>` : ''}</div>
     ${E[fxPt] && fxPt < E.length - 1 ? `<div class="row nw"><span class="rl">To the next point</span><div class="seg" aria-label="How it goes to the next point">${Object.entries(ENV_CV).map(([c, n]) => `<button type="button" data-act="tbenvcurve" data-v="${c}" aria-pressed="${(E[fxPt][2] || '') === c}">${n}</button>`).join('')}</div></div>` : ''}
@@ -2723,6 +2755,12 @@ const pdEnd = e => { const D = pdDrag; pdDrag = null; if (!D || !D.on) return; D
   let to = 0; [...document.querySelectorAll('.pedal[data-pd]')].filter(x => x !== D.el).forEach((x, k) => { const r = x.getBoundingClientRect(); if (e.clientY > r.bottom || (e.clientY >= r.top && e.clientX > r.left + r.width / 2)) to = k + 1; });      // after every pedal it's past
   handleTab('tbpdmove', {dataset:{v:String(D.id), to:String(to)}}); render(); };
 document.addEventListener('pointerup', pdEnd); document.addEventListener('pointercancel', pdEnd);
+/* a panel swiped down (by its grab bar or the top of it, not its buttons) closes */
+let shSwipe = null;
+document.addEventListener('pointerdown', e => { const h = e.target.closest && e.target.closest('.shgrab, .shhead, .shtitle'); if (!h || e.target.closest('button')) return; const sh = h.closest('.sheet'); if (sh) shSwipe = {sh, y:e.clientY, pid:e.pointerId}; });
+document.addEventListener('pointermove', e => { const W = shSwipe; if (!W || e.pointerId !== W.pid) return; const dy = Math.max(0, e.clientY - W.y); W.sh.style.transform = dy ? `translateY(${dy}px)` : ''; W.dy = dy; });
+const shEnd = () => { const W = shSwipe; shSwipe = null; if (!W) return; if ((W.dy || 0) > 70) { handleTab('tbsheetx', {dataset:{}}); render(); } else W.sh.style.transform = ''; };
+document.addEventListener('pointerup', shEnd); document.addEventListener('pointercancel', shEnd);
 let envDrag = null;
 function envPt(e, svg){ const r = svg.getBoundingClientRect(), PX = +svg.dataset.px, P = ENV_P[svg.dataset.env], H = 72, x = Math.max(0, e.clientX - r.left), yy = Math.max(4, Math.min(H - 4, e.clientY - r.top)), f = (H - 4 - yy) / (H - 8);
   const v = svg.dataset.env === 'cut' ? P[1] * Math.pow(P[2] / P[1], f) : P[1] + (P[2] - P[1]) * f;
@@ -2908,8 +2946,8 @@ function tbNeckSwap(tr, to){
 }
 function tbGsndHtml(T){
   const L = T.track || {kind:'gtr', snd:T.gsnd}, bass = tbIsBass(L), cur = gsOf(L);
-  return `<div class="row tbtracks"><div class="seg wrapseg" aria-label="Its sound">${Object.entries(GSND).filter(([, s]) => !!s.bass === bass).map(([k, s]) => `<button type="button" data-act="tbgsnd" data-v="${k}" aria-pressed="${cur === k}">${esc(s.name)}</button>`).join('')}</div>
-    ${T.track ? `<div class="seg" aria-label="What it's written on"><button type="button" data-act="tbneck" data-v="gtr" aria-pressed="${!bass}">Guitar neck</button><button type="button" data-act="tbneck" data-v="bass" aria-pressed="${bass}">Bass neck</button></div>` : ''}</div>`;
+  return fold('tbgsnd', 'Sound', esc(GSND[cur].name) + (bass ? ' · bass neck' : ''), `<div class="row tbtracks"><div class="seg wrapseg" aria-label="Its sound">${Object.entries(GSND).filter(([, s]) => !!s.bass === bass).map(([k, s]) => `<button type="button" data-act="tbgsnd" data-v="${k}" aria-pressed="${cur === k}">${esc(s.name)}</button>`).join('')}</div>
+    ${T.track ? `<div class="seg" aria-label="What it's written on"><button type="button" data-act="tbneck" data-v="gtr" aria-pressed="${!bass}">Guitar neck</button><button type="button" data-act="tbneck" data-v="bass" aria-pressed="${bass}">Bass neck</button></div>` : ''}</div>`, true);
 }
 const tbRepOf = tr => tr.kind === 'keys' ? 'keys' : tbIsBass(tr) ? 'bass' : 'gtr';
 const tbRepHtml = tr => { const rep = tbRepOf(tr); return `<div class="row nw"><span class="rl">Write it on</span><div class="seg" aria-label="What it's written on">${[['gtr', 'Guitar neck'], ['bass', 'Bass neck'], ['keys', 'Keys']].map(([k, t]) => `<button type="button" data-act="tbrep" data-v="${k}" aria-pressed="${rep === k}">${t}</button>`).join('')}</div></div>`; };
@@ -3891,7 +3929,34 @@ function tbSheet(T){
     return `<div class="tbbar${b.ticks > bt ? ' over' : ''}"${b.ticks > bt ? ` title="This bar is longer than ${T.beats} beats"` : ''}><small>${n + 1}</small><div class="tbcols">${ks.map(col).join('')}</div></div>`;
   }).join('')}</div>`;
 }
+/* ---- the tab's tools as panels. One round button by the thumb opens a bar of them; each opens its panel over the lower part
+   of the screen, one at a time, with the neck and the notes still in sight. ✕, a swipe down or its button again closes it.
+   [id, icon, name, the folds it holds] ---- */
+const TB_SHEETS = [
+  ['mix', '🎚', 'Mix', ['tbmix']],
+  ['fx', '🎛', 'Effects', ['tbfx']],
+  ['env', '〰', 'Envelopes', ['tbenv']],
+  ['snd', '🎸', 'Sound', ['tbgsnd', 'tbwam', 'tbkit']],
+  ['exp', '⤓', 'Export', ['tbexp']],
+  ['tab', '⚙', 'Tab', ['tbset', 'tbmore', 'tbtext', 'tblist']]
+];
+let sheetCap = null, fabOpen = false, tbSh = null, tbSheetsOn = true;      // (tests of what's in the panels can have them on the page instead)      // while the tab is drawn: what goes in the panel; is the bar of buttons open
 function renderTab(){
+  const edit = tbSheetsOn && state.tabView !== 'list' && !!tbDoc(); if (!edit) { if (tbSh) tbSh = null; document.body.classList.remove('shopen'); return renderTabPage(); }
+  sheetCap = []; sheetCap.has = new Set(); let html, cap;
+  try { html = renderTabPage(); } finally { cap = sheetCap; sheetCap = null; }
+  if (tbSh && !cap.has.has(tbSh)) tbSh = null;      // this track has no such panel (a drum track's envelopes are there; a keys track has no Sound panel)
+  const T = tbTab(), L = fxLane(), F = L ? fxOf(L).chain.filter(P => P.on).length : 0, badge = {fx:F || '', env:L && L.env ? '•' : '', mix:L && (L.mute || L.solo) ? (L.solo ? 'S' : 'M') : ''};
+  const acts = TB_SHEETS.filter(s => cap.has.has(s[0]));
+  const sh = TB_SHEETS.find(s => s[0] === tbSh);
+  const fab = `<div class="fab${fabOpen ? ' open' : ''}" id="tbfab">${fabOpen ? `<div class="fabbar" role="toolbar" aria-label="Tools">${acts.map(([id, ic, name]) => `<button type="button" class="fabact${tbSh === id ? ' sel' : ''}" data-act="tbsheet" data-v="${id}" aria-pressed="${tbSh === id}"><span class="fabl">${name}</span><span class="fabi" aria-hidden="true">${ic}${badge[id] ? `<em>${badge[id]}</em>` : ''}</span></button>`).join('')}</div>` : ''}
+    <button type="button" class="fabmain${sh && !fabOpen ? ' on' : ''}" data-act="tbfab" aria-expanded="${fabOpen}" aria-label="${fabOpen ? 'Close the tools' : 'Tools: mix, effects, envelopes, sound, export, tab'}">${fabOpen ? '✕' : sh ? sh[1] : '☰'}</button></div>`;
+  const tabsRow = acts.map(([id, ic, name]) => `<button type="button" class="shtab${tbSh === id ? ' sel' : ''}" data-act="tbsheet" data-v="${id}" aria-pressed="${tbSh === id}" aria-label="${name}" title="${name}"><span aria-hidden="true">${ic}</span>${badge[id] ? `<em>${badge[id]}</em>` : ''}</button>`).join('');
+  const panel = sh ? `<div class="sheet" id="tbsheetp" role="dialog" aria-label="${sh[2]}"><div class="shgrab" aria-hidden="true"></div><div class="shhead"><div class="shtabs">${tabsRow}</div><button type="button" class="ib" data-act="tbsheetx" aria-label="Close ${sh[2]}">✕</button></div><div class="shtitle"><b>${sh[2]}</b>${L ? `<small>${esc(L.name)}</small>` : ''}</div><div class="shbody" id="shbody">${cap.join('')}</div></div>` : '';
+  document.body.classList.toggle('shopen', !!sh);
+  return html + panel + (sh ? '' : fab);      // with a panel open, its own row of buttons switches between them
+}
+function renderTabPage(){
   if (!tbDurOk(state.tabDur)) state.tabDur = 12;
   const T = tbDoc(), TT = tbTab(), dr = !!T && T.kind === 'drums';
   const imp = `<textarea id="tbpaste" class="tbpaste" rows="7" spellcheck="false" placeholder="e|-----0-----|&#10;B|---1---1---|&#10;G|-2-------2-|&#10;D|-----------|&#10;A|-----------|&#10;E|-----------|" aria-label="Text tab to read in"></textarea>
@@ -4049,6 +4114,9 @@ function handleTab(act, b){
     case 'tbseqbeat': { const tr = T.track, sq = tr && tr.seq, P = TB_BEATS[v]; if (!sq || !P) break; const res = TQ / P[1], X = tbTab();
       tbEditTab(() => { const h = []; for (let b2 = 0; b2 < X.beats * sq.bars; b2++) for (let j = 0; j < res; j++) P[2](b2 % X.beats, j).forEach(s => h.push([s, b2 * res + j])); sq.res = res; sq.h = h; seqApply(tr, X); }); break; }
     case 'tbwamlist': wamCatalog(); return true;
+    case 'tbfab': fabOpen = !fabOpen; break;
+    case 'tbsheet': tbSh = tbSh === v ? null : v; fabOpen = false; break;      // open its panel (the bar folds back to its one button), or close it
+    case 'tbsheetx': tbSh = null; break;
     case 'tbpdsel': if (pdNoClick.id === +v && Date.now() - pdNoClick.at < 400) break; fxSel = fxSel === +v ? 0 : +v; fxAddOpen = false; break;      // (not the click at the end of a drag)
     case 'tbpdlist': fxAddOpen = !fxAddOpen; if (fxAddOpen) { fxSel = 0; if (!wamAll) wamCatalog(); } break;
     case 'tbpdon': case 'tbpdtype': case 'tbpdsync': case 'tbpdmv': case 'tbpddel': {      // the pedal picked: bypass, its filter type or delay time, move it, take it off
@@ -4329,6 +4397,8 @@ gsndSel.innerHTML = Object.entries(GSND).filter(([, s]) => !s.bass).map(([k, s])
 /* a section that folds to one line; whether it is open is remembered */
 const foldOpen = (key, def) => { const f = state.folds || {}; return f[key] === undefined ? !!def : !!f[key]; };
 function fold(key, title, sum, body, def, cls){
+  if (sheetCap) { const s = TB_SHEETS.find(x => x[3].includes(key));      // writing tab: this one lives in a panel, not on the page
+    if (s) { sheetCap.has.add(s[0]); if (tbSh === s[0]) sheetCap.push(`<section class="shsec"><h4>${title}${sum ? ` <small>${sum}</small>` : ''}</h4>${body}</section>`); return ''; } }
   const open = foldOpen(key, def);
   return `<div class="fold${open ? '' : ' shut'}${cls ? ' ' + cls : ''}"><button type="button" class="fold-h" data-act="fold" data-v="${key}" data-d="${def ? 1 : ''}" aria-expanded="${open}"><b>${title}</b><small>${sum || ''}</small><i aria-hidden="true">${open ? '▴' : '▾'}</i></button><div class="fold-b">${body}</div></div>`;
 }
@@ -8584,7 +8654,7 @@ try { if (navigator.storage && navigator.storage.persist) navigator.storage.pers
 lessonsToNps();
 if (state.guideBack) guideRestore();      // the page closed in the middle of a guide: put the neck back
 // small read-only hook for automated tests and the browser console
-window.fretboardAtlas = {get state(){ return state; }, tbDoc, tbTab, tbClean, wamMore:WAM_MORE, env:{at:envAt, shape:envShape, pts:envPts, touch:wamTouch}, mic:{open:openMic, side:micSide, fill:micListFill}, gs:{SND:GSND, buf:gsBuf, bad:gsBad, busy:gsBusy, hooks:gsHooks, load:gsLoad, voice:gsVoice, of:gsOf, swap:tbNeckSwap}, keys:{kst, put:keysPut, voice:keysVoice, end:tbEndOf, clean:keysClean}, wam:{hooks:wamHooks, remember:wamRemember, dockSize:wamDockSize, I:wamI, FX:wamFx, fxList:wamFxList, get all(){ return wamAll; }, set all(v){ wamAll = v; }, load:wamLoad, spans:tbSpans, get cat(){ return wamCat; }, set cat(v){ wamCat = v; }, get show(){ return wamShow; }}, get tbWavErr(){ return tbWavErr; }, midiOf, midiBytes, wavOf, tbEngine, envAt, fxOf, tbLength, tba, tbAudC, tbClipFromTake, tbLanes, DK, drumHit, kitSvg, kitS, kitSet, kitClear, kitNew, kitDelete, kitLoadAll, BUILT, kitBuiltLoad, kitSound, fs, fsSearch, fsUse, get kits(){ return kits; }, get kitHits(){ return kitHits; }, tbText, tbParse, get tbc(){ return tbc; }, get tbp(){ return tbp; }, get tabs(){ return tabs; }, arpShape, scalePositions, scaleRun, chordSemis:t => CHORDS[t].labels.map(semi), rollProgression, makeBuf, pluckRate:m => makeBuf(m).rate, getAudio:() => getAudio(), findChords, loopSlot, snapshot, applySnapshot, snapLink, unb64url, get saves(){ return saves; }, setSide:v => setSide(v), get side(){ return side; }, get landscape(){ return landQ.matches; }, tick:() => { tickUI(); quizTick(); }, get metronomeOn(){ return metro.on; },
+window.fretboardAtlas = {get state(){ return state; }, get sheetsOn(){ return tbSheetsOn; }, set sheetsOn(v){ tbSheetsOn = !!v; }, get sheet(){ return tbSh; }, get fabOpen(){ return fabOpen; }, tbDoc, tbTab, tbClean, wamMore:WAM_MORE, env:{at:envAt, shape:envShape, pts:envPts, touch:wamTouch}, mic:{open:openMic, side:micSide, fill:micListFill}, gs:{SND:GSND, buf:gsBuf, bad:gsBad, busy:gsBusy, hooks:gsHooks, load:gsLoad, voice:gsVoice, of:gsOf, swap:tbNeckSwap}, keys:{kst, put:keysPut, voice:keysVoice, end:tbEndOf, clean:keysClean}, wam:{hooks:wamHooks, remember:wamRemember, dockSize:wamDockSize, I:wamI, FX:wamFx, fxList:wamFxList, get all(){ return wamAll; }, set all(v){ wamAll = v; }, load:wamLoad, spans:tbSpans, get cat(){ return wamCat; }, set cat(v){ wamCat = v; }, get show(){ return wamShow; }}, get tbWavErr(){ return tbWavErr; }, midiOf, midiBytes, wavOf, tbEngine, envAt, fxOf, tbLength, tba, tbAudC, tbClipFromTake, tbLanes, DK, drumHit, kitSvg, kitS, kitSet, kitClear, kitNew, kitDelete, kitLoadAll, BUILT, kitBuiltLoad, kitSound, fs, fsSearch, fsUse, get kits(){ return kits; }, get kitHits(){ return kitHits; }, tbText, tbParse, get tbc(){ return tbc; }, get tbp(){ return tbp; }, get tabs(){ return tabs; }, arpShape, scalePositions, scaleRun, chordSemis:t => CHORDS[t].labels.map(semi), rollProgression, makeBuf, pluckRate:m => makeBuf(m).rate, getAudio:() => getAudio(), findChords, loopSlot, snapshot, applySnapshot, snapLink, unb64url, get saves(){ return saves; }, setSide:v => setSide(v), get side(){ return side; }, get landscape(){ return landQ.matches; }, tick:() => { tickUI(); quizTick(); }, get metronomeOn(){ return metro.on; },
   get quiz(){ return quiz; }, clickFor:(t, m) => clickFor(t, m || state.metro), ladderBpm,
   get loop(){ return loop; }, get drone(){ return drone; }, get log(){ return practiceLog; }, progressionChords, phraseFor, phrLoad, get phrFavs(){ return phrFavs; }, phrFavOk, get sp(){ return sp; }, cpAnalyze, cpOptions, cpKeys, cpKind, cpTension, CP_T, cpPlay, analyzeTime, tcSegs, tcNext, get tc(){ return tc; }, set tc(v){ tc = v; }, get tcLast(){ return tcLast; }, set tcLast(v){ tcLast = v; }, tcEnd, get timeLog(){ return timeLog; }, get takes(){ return takes; }, get rec(){ return rec; }, takeBlob, takesLoad, get cal(){ return cal; }, logStats, loopTick, rollItem, npsClean, lessonsToNps, scalePosFor, itemLike, pinVoicings, pinVoicing, pinMidis, backingChords, CHORD_ORDER, GUIDE, guideRef, guideChords, guideLine, get guide(){ return guide; }, LESSON_SCALE_GROUPS, bestScale, guideTones, voiceLead, leadText, homeScale, scalesForChord, followView, loopShape, loopPaint, SCALES_:SCALES, CHORDS_:CHORDS, get review(){ return review; }, set review(v){ review = v; }, reviewGrade, reviewStats, buildToday, quizGrade, itemFromKey,
   get answers(){ return answers; }, quizAgg, weakness, quizNext:() => quizNext(),
