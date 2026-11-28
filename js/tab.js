@@ -187,7 +187,7 @@ function tbTracksHtml(T){ return tbTracksRow(T) + tbClipBar(T); }
 function tbTracksRow(T){
   const tr = T.tracks || [], cur = tbTrack(T), id = cur ? cur.id : 0, L = tbMixGet(T, id);
   const one = x => `<button type="button" data-act="tbtrack" data-v="${x.id}" aria-pressed="${id === x.id}">${x.kind === 'audio' ? '<span aria-hidden="true">〰 </span>' : ''}${esc(x.name)}${x.mute ? ' <span aria-label="(muted)">🔇</span>' : ''}${x.solo ? ' <span class="solo" aria-label="(solo)">S</span>' : ''}</button>`;
-  return `<div class="row nw tbtracks">${tbViewSeg()}</div><div class="row nw tbtracks"><div class="seg wrapseg" aria-label="Track">${tbOrder(T, tbLanes(T)).map(one).join('')}</div></div>
+  return `<div class="row nw tbtracks">${tbViewSeg()}</div><div class="row nw tbtracks tbtrsel"><div class="seg wrapseg" aria-label="Track">${tbOrder(T, tbLanes(T)).map(one).join('')}</div>${arrOnly('tbonly tbonly2')}</div>
     <div class="row tbtracks tbadd">${tr.length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}" title="${k === 'audio' ? 'A track to record onto, played with the tab' : k === 'wam' ? 'A track played by a plugin instrument (a Web Audio Module)' : 'Another ' + tbKindName(k).toLowerCase() + ' track, played with the tab'}">＋ ${tbKindName(k)}</button>`).join('') : ''}
     <button type="button" class="chip${L.mute ? ' sel' : ''}" data-act="tbmutetrack" aria-pressed="${L.mute}" title="Leave this track out when the tab plays">Mute</button>
     <button type="button" class="chip${L.solo ? ' sel' : ''}" data-act="tbsolotrack" aria-pressed="${L.solo}" title="Hear only the soloed tracks">Solo</button>
@@ -1140,7 +1140,7 @@ function tbListHtml(T){
   let ruler = ''; for (let b = 0; b < bars; b++) ruler += `<span style="left:${(b * bt * TL_PX).toFixed(1)}px">${b + 1}</span>`;
   const row = L => `<div class="tlane${L.id === cur ? ' cur' : ''}${L.mute ? ' muted' : ''}" data-tl="${L.id}">
       <div class="tlhead"><span class="tlgrip" data-tlgrip="${L.id}" aria-label="Drag to move ${esc(L.name)} up or down" title="Drag up or down">≡</span><button type="button" class="tlname" data-act="tbtlopen" data-v="${L.id}" title="Open ${esc(L.name)}">${esc(L.name)}<small>${L.kind === 'drums' ? ((L.clips || []).some(c => c.seq) ? 'steps' : 'drums') : L.kind === 'audio' ? 'audio' : L.kind === 'wam' ? esc(L.plug || 'instrument') : L.kind === 'keys' ? (L.url ? esc(L.plug || 'plugin') : 'keys') : 'guitar'}</small></button>
-        <button type="button" class="ib${L.mute ? ' sel' : ''}" data-act="tbmixmute" data-v="${L.id}" aria-pressed="${L.mute}" aria-label="Mute ${esc(L.name)}">M</button><button type="button" class="ib${L.solo ? ' sel' : ''}" data-act="tbmixsolo" data-v="${L.id}" aria-pressed="${L.solo}" aria-label="Solo ${esc(L.name)}">S</button></div>
+        ${arrHead(T, L)}</div>
       <div class="tlbody" data-tlbody="${L.id}" style="width:${W}px">${tbMini(T, L, W, H)}</div></div>`;
   return `<div class="tlist" id="tlist"><div class="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead"></div><div class="tlbars" style="width:${W}px">${ruler}<b class="tlph" id="tlph" hidden></b></div></div>${lanes.map(row).join('')}</div></div></div>
     <span class="hint tip">Drag a track’s strip sideways to move it in time, a bar at a time; drag its ≡ to put it higher or lower. Tap a name to pick that track, double tap a strip (or hold it) to open it.</span>`;
@@ -1179,9 +1179,9 @@ document.addEventListener('pointerup', () => {
 });
 document.addEventListener('dblclick', e => { const b = e.target.closest && e.target.closest('[data-tlbody]'); if (!b) return; const cg = e.target.closest('[data-tlclip]'); if (cg) tbClipPick(+b.dataset.tlbody, +cg.dataset.tlclip); tbTlOpen(+b.dataset.tlbody); });
 function tbTlOpen(id){ state.tabView = 'edit'; tbGoTrack(id); render(); }
-const tbViewSeg = () => `<div class="seg" aria-label="View"><button type="button" data-act="tbview" data-v="list" aria-pressed="${state.tabView === 'list'}" title="Every track on one timeline">▦ Tracks</button><button type="button" data-act="tbview" data-v="edit" aria-pressed="${state.tabView !== 'list'}" title="The track being written">✎ Edit</button></div>`;
+const tbViewSeg = () => arrBoth() ? `` : `<div class="seg" aria-label="View"><button type="button" data-act="tbview" data-v="list" aria-pressed="${state.tabView === 'list'}" title="Every track on one timeline">▦ Tracks</button><button type="button" data-act="tbview" data-v="edit" aria-pressed="${state.tabView !== 'list'}" title="The track being written">✎ Edit</button></div>`;
 function tbListPage(TT, list){
-  return `<div class="tbx"><div class="row nw tbtracks">${tbViewSeg()}</div><div class="row tbtracks tbadd">${(TT.tracks || []).length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}">＋ ${tbKindName(k)}</button>`).join('') : ''}</div>
+  return `<div class="tbx"><div class="row nw tbtracks">${tbViewSeg()}${arrOnly('tbonly tbonly2')}</div><div class="row tbtracks tbadd">${(TT.tracks || []).length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}">＋ ${tbKindName(k)}</button>`).join('') : ''}</div>
     ${tbListHtml(TT)}${tbMixHtml(TT)}${tbExpHtml(TT)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
 }
@@ -1623,7 +1623,7 @@ const tbp = {on:false, srcs:[], events:[], timer:0, raf:0, lit:[], k:-1};
 function tbStop(quiet){
   let rk = null; try { rk = rec; } catch (e) {} if (rk && rk.owned === 'track' && tbp.on) { takeStop(); return; }      // stopping the tab stops a recording onto a track
   if (tbp.mix) Object.values(tbp.mix).forEach(m => { try { m.g.disconnect(); } catch (e) {} }); tbp.mix = {}; if (tbp.on) wamHush(); Object.values(wamI).forEach(W => { W.dest = null; });
-  clearTimeout(tbp.timer); cancelAnimationFrame(tbp.raf);
+  clearTimeout(tbp.timer); cancelAnimationFrame(tbp.raf); arrMeters(false);
   tbp.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
   tbp.lit.forEach(e => e.classList.remove('playing'));
   Object.assign(tbp, {on:false, srcs:[], events:[], lit:[], k:-1});
@@ -1720,7 +1720,8 @@ function tbEngine(a, M, S){
     });
     const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null; g.gain.value = L.vol; n.connect(g);
     if (p) { p.pan.value = L.pan; g.connect(p); p.connect(M); } else g.connect(M);
-    m = S.mix[L.id] = {in:inp, g, p, node}; return inp;
+    let an = null; if (typeof OfflineAudioContext === 'undefined' || !(a instanceof OfflineAudioContext)) { an = a.createAnalyser(); an.fftSize = 512; (p || g).connect(an); }      // its level, for the meter (live only)
+    m = S.mix[L.id] = {in:inp, g, p, node, an}; return inp;
   };
   /* a track's envelopes, from tick tk0 for as long as this pass lasts */
   const env = (L, tk0, tk1, at) => {
@@ -1789,7 +1790,7 @@ function tbEngine(a, M, S){
     /* and for a plugin: pitch bend (taken as 2 semitones either way), every 16th */
     const bendOf = (L, t0, t1) => { const pts = L.env && L.env.pitch, out = []; if (!pts || !pts.length) return out; for (let tk = t0; tk <= t1; tk += 6) { const v = Math.max(0, Math.min(16383, Math.round(8192 + envAt(pts, tk) / 200 * 8191))); out.push({type:'wam-midi', time:at(tk), data:{bytes:[0xe0, v & 127, v >> 7]}}); } return out; };
     tbLanes(T).forEach(L => {
-      if (!tbHeard(T, L)) return;
+      if (!tbHeard(T, L) || (opt.only != null && L.id !== opt.only)) return;      // This track: only the one being written
       if (L.kind === 'audio') { if (!(L.clips || []).length) return; const e = aud(L, tk0, at, spt, out(L, T), pfOf(L)); if (e > tk0) { endTick = Math.max(endTick, e); lanes++; played.push(L); } return; }
       if (L.kind === 'keys') {      // keys: the built-in sound, or a plugin
         const o = L.at || 0, ns = (L.notes || []).filter(n => n[0] + o >= tk0); if (!ns.length) return; endTick = Math.max(endTick, o + keysEnd(L)); lanes++; const dest = out(L, T);
@@ -1818,7 +1819,7 @@ function tbEngine(a, M, S){
 }
 /* play the tab, every track that isn't muted, from column `from` of the track being written */
 function tbStart(from, opt){
-  opt = opt || {};
+  opt = opt || {}; if (state.playOne && opt.only == null && !opt.rec) opt.only = (tbTrack(tbTab()) || {id:0}).id;      // This track (recording always hears the song)
   const A0 = tbDoc(), T0 = tbTab(); if (!A0 || (!opt.rec && !tbHas(T0, opt.tick != null ? opt.tick : tbStarts(A0)[Math.min(from, A0.cols.length)]))) return;
   if (sp.on) scalePlayStop(true);
   tbStop(true);
@@ -1848,7 +1849,8 @@ function tbStart(from, opt){
     const now = a.currentTime - avLag(); let cur = null;
     for (const e of tbp.events) if (e.t <= now + 0.01) cur = e;
     if (tbp.spt) { const tk = tbp.tk0 + (now - tbp.base) / tbp.spt, on = now >= tbp.base, ph = document.getElementById('tbaudph'), lp = document.getElementById('tlph'), sq = document.getElementById('seqgrid');      // the playheads: audio track, tracklist, steps
-      if (ph) { ph.hidden = !on; ph.style.left = (tk * 1.25) + 'px'; } if (lp) { lp.hidden = !on; lp.style.left = (tk * TL_PX) + 'px'; } if (sq) seqPaint(on ? tk : -1); keysPaint(on ? tk : -1); }
+      if (ph) { ph.hidden = !on; ph.style.left = (tk * 1.25) + 'px'; } if (lp) { lp.hidden = !on; lp.style.left = (tk * TL_PX) + 'px'; } if (sq) seqPaint(on ? tk : -1); keysPaint(on ? tk : -1);
+        { const pe = document.getElementById('tbpos'); if (pe && on) pe.textContent = arrPos(Math.max(0, Math.floor(tk))); } arrMeters(true); }      // where it is; how loud each track is
     const k = cur ? cur.k : -1, col = k >= 0 ? document.querySelector(`.tbc[data-c="${k}"]`) : null;
     if (k !== tbp.k || (col && !col.classList.contains('on')) || tbp.lit.some(e => !e.isConnected)) {
       tbp.k = k; document.querySelectorAll('.tbc.on').forEach(e => { if (e !== col) e.classList.remove('on'); });
@@ -1900,9 +1902,11 @@ const TB_SHEETS = [
 ];
 let sheetCap = null, fabOpen = false, tbSh = null, tbSheetsOn = true;      // (tests of what's in the panels can have them on the page instead)      // while the tab is drawn: what goes in the panel; is the bar of buttons open
 function renderTab(){
+  const both = arrBoth() && !!tbDoc(); if (both && state.tabView === 'list') state.tabView = 'edit';      // a wide screen: the arrangement is always there, over the editor
+  document.body.classList.toggle('arrboth', both);
   const edit = tbSheetsOn && state.tabView !== 'list' && !!tbDoc(); if (!edit) { if (tbSh) tbSh = null; document.body.classList.remove('shopen'); return renderTabPage(); }
   sheetCap = []; sheetCap.has = new Set(); let html, cap;
-  try { html = renderTabPage(); } finally { cap = sheetCap; sheetCap = null; }
+  try { html = renderTabPage(); if (both) html = `<div class="tbx tbarr">${tbListHtml(tbTab())}</div>` + html; } finally { cap = sheetCap; sheetCap = null; }
   if (tbSh && !cap.has.has(tbSh)) tbSh = null;      // this track has no such panel (a drum track's envelopes are there; a keys track has no Sound panel)
   const T = tbTab(), L = fxLane(), F = L ? fxOf(L).chain.filter(P => P.on).length : 0, badge = {fx:F || '', env:L && L.env ? '•' : '', mix:L && (L.mute || L.solo) ? (L.solo ? 'S' : 'M') : ''};
   const acts = TB_SHEETS.filter(s => cap.has.has(s[0]));
@@ -1998,7 +2002,7 @@ function tbTransport(){
   let recT = false; try { recT = !!rec && (rec.owned === 'tab' || rec.owned === 'track'); } catch (e) {}      // recording over it: the tempo stays put, and the timer gets the room
   return `<span class="tbtr"><button type="button" class="btn${tbp.on ? ' primary' : ''}" data-act="tbplay" aria-pressed="${tbp.on}"${tbHas(tbTab(), 0) && !recT ? '' : ' disabled'}>${tbp.on ? '■ <span class="tl">Stop</span>' : '▶ <span class="tl">Play</span>'}</button>
     ${recT ? `<b>${T.bpm}</b>` : `<button type="button" class="ib" data-act="tbbpm" data-v="-5" aria-label="5 bpm slower">−</button><b>${T.bpm}</b><button type="button" class="ib" data-act="tbbpm" data-v="5" aria-label="5 bpm faster">+</button>`}<small>bpm</small>
-    <button type="button" class="chip${state.tabLoop ? ' sel' : ''}" data-act="tbloop" aria-pressed="${!!state.tabLoop}" aria-label="Loop" title="Loop">↻</button>${tbRecBtn()}</span>${rd ? `<span class="lg-tip">sounds like <b>${rd.name}</b></span>` : ''}`;
+    <button type="button" class="chip${state.tabLoop ? ' sel' : ''}" data-act="tbloop" aria-pressed="${!!state.tabLoop}" aria-label="Loop" title="Loop">↻</button>${tbRecBtn()}${arrTransport()}</span>${rd ? `<span class="lg-tip">sounds like <b>${rd.name}</b></span>` : ''}`;
 }
 /* scroll the tab sideways so a column is in sight (past the pinned string names), with some of what follows it */
 function tbSeeCol(sh, col){
@@ -2156,7 +2160,11 @@ function handleTab(act, b){
     case 'tbfcres': { const F = tbFillCfg(); F.cres = !F.cres; break; }
     case 'tbfcrash': { const F = tbFillCfg(); F.crash = !F.crash; break; }
     case 'tbfill': tbFill(); break;
-    case 'tbrec': { let r0 = null; try { r0 = rec; } catch (e) {} if (r0) takeStop(); else takeStart(T.kind === 'audio' ? 'track' : 'tab'); return true; }
+    case 'tbrec': { let r0 = null; try { r0 = rec; } catch (e) {} if (r0) { takeStop(); return true; }
+      const arm = armOf(tbTab()); if (arm && (tbTrack(tbTab()) || {}).id !== arm) { tbGoTrack(arm); render(); }      // an armed track: the recording goes onto it
+      takeStart(tbDoc().kind === 'audio' ? 'track' : 'tab'); return true; }
+    case 'tbarm': { const X = tbTab(); if (!X) break; tbArmed[X.id] = armOf(X) === +v ? 0 : +v; break; }
+    case 'tbonly': state.playOne = v === '1'; save(); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbcell': if (tbShift && !tbSel) tbSel = {a:Math.min(tbc.c, Math.max(0, T.cols.length - 1))}; tbc = {c:Math.min(+b.dataset.c, T.cols.length), s:+b.dataset.s}; tbNum = null; { const z = tbAt(T), q = z && z.n.find(x => x.s === tbc.s); if (q && T.kind === 'drums') drumHit(q.s, 0, null, q.t, kitCur()); else if (q && q.t !== 'x') pluck(TUNINGS[state.tuning].midi[q.s] + q.f); } break;
     case 'tbbpm': T.bpm = Math.max(30, Math.min(300, T.bpm + +v)); storeTabs(); break;
     case 'tbbeats': tbEdit(T => { T.beats = Math.max(1, Math.min(12, T.beats + +v)); }); (tbTab().tracks || []).forEach(tr => { if (tr.seq) seqApply(tr, tbTab()); }); storeTabs(); break;
