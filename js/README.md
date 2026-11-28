@@ -1,0 +1,28 @@
+# The app's scripts
+
+`index.html` loads these in order. There is no build step: each file is a plain script, and all of them share one scope.
+A function, `const` or `let` at the top of one file can be used in any other, once that file has loaded.
+
+| File | What's in it |
+|---|---|
+| `theory.js` | Notes, intervals, scales, chords, tunings, the strings of the neck, the built-in sounds' list |
+| `state.js` | Settings and what's on the neck, saved in this browser; saved setups and shared links; layer helpers |
+| `audio.js` | The plucked string, recorded guitar and bass sounds, the scale player, phrases |
+| `tab.js` | Tabs and tracks: the model, tracks, mixer, effects, envelopes, the sound engine, plugins, keys, drums, export |
+| `neck.js` | Chord names, and drawing the screen: toolbar, neck, layers, chord finder, circle of fifths |
+| `voicings.js` | Chord positions and voicings, the Pinboard, the Looper |
+| `practice.js` | Metronome, fretboard quiz, heatmap, backing loop, composing, practice log, review, guides, Today |
+| `mic.js` | The microphone: tuner, tempo test, mic timing, Time Check, takes |
+| `session.js` | Practice lessons and sessions |
+| `main.js` | The main redraw, and events |
+| `sync.js` | Sync with Google Drive, and starting up (the last lines run once everything is loaded) |
+
+Two rules keep this working:
+
+- **Code that runs while a file loads** (not inside a function) can only use what earlier files, or earlier lines of
+  its own file, have defined. Functions are only hoisted within their own file. Startup work that needs everything
+  belongs at the end of `sync.js`.
+- **No top-level name may clash with a browser global** (`focus`, `open`, `name`, `top`...): the scope is shared with
+  every script on the page, the browser's included.
+
+When adding a file, add it to `index.html` and to the list in `sw.js` (kept for offline use).

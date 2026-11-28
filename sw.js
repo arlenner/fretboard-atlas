@@ -1,8 +1,9 @@
 /* Fretboard Atlas offline support: newest version from the network, the saved copy when there is no (or a very slow) connection */
-const CACHE = 'fretboard-atlas-1', PAGE = './';
+const CACHE = 'fretboard-atlas-2', PAGE = './';
+const APP = ['css/app.css', 'js/theory.js', 'js/state.js', 'js/audio.js', 'js/tab.js', 'js/neck.js', 'js/voicings.js', 'js/practice.js', 'js/mic.js', 'js/session.js', 'js/main.js', 'js/sync.js'];      // the app's own files, kept for offline use (keep in step with index.html)
 self.addEventListener('install', e => {
   self.skipWaiting();
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll([PAGE, 'manifest.webmanifest', 'icon.svg'].map(u => new Request(u, {cache:'reload'})))));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll([PAGE, 'manifest.webmanifest', 'icon.svg', ...APP].map(u => new Request(u, {cache:'reload'})))));
 });
 self.addEventListener('activate', e => e.waitUntil(
   caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('fretboard-atlas-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())
