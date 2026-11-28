@@ -1145,3 +1145,6 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .tlmeter i.in{background:#3f8fe0}
 .tldot.mon i{background:transparent; box-shadow:inset 0 0 0 2px var(--muted)}
 .tldot.mon.on i{background:#3f8fe0; box-shadow:0 0 0 2px rgba(63,143,224,.35)}
+/* clip edges: grab one to trim */
+.tlbody .mbox, .tlbody .mclip{cursor:grab}
+.tbcrep{font-variant-numeric:tabular-nums; min-width:22px; text-align:center}

@@ -71,11 +71,11 @@ function tbLive(T){
    runs into the next stops there (the later one wins, as in a DAW) */
 function tbMerge(kind, clips){
   const cs = (clips || []).filter(Boolean).slice().sort((x, y) => (x.at || 0) - (y.at || 0)); if (!cs.length) return {at:0, cols:[], notes:[]};
-  if (kind === 'keys') return {at:0, cols:[], notes:cs.flatMap(c => (c.notes || []).map(n => [n[0] + (c.at || 0), n[1], n[2], n[3]])).sort((x, y) => x[0] - y[0])};
+  if (kind === 'keys') return {at:0, cols:[], notes:cs.flatMap(c => tbClipBody('keys', c).notes.map(n => [n[0] + (c.at || 0), n[1], n[2], n[3]])).sort((x, y) => x[0] - y[0])};
   const at0 = cs[0].at || 0, cols = []; let t = at0;
   cs.forEach((c, i) => { const s = c.at || 0, nx = cs[i + 1] ? cs[i + 1].at || 0 : Infinity;
     if (s > t) { cols.push({d:s - t, n:[]}); t = s; }      // silence up to it
-    for (const col of c.cols || []) { if (t >= nx) break; const d = Math.min(col.d, nx - t); cols.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; } });
+    for (const col of tbClipBody(kind, c).cols) { if (t >= nx) break; const d = Math.min(col.d, nx - t); cols.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; } });      // (as it plays: its length, its repeats)
   return {at:at0, cols, notes:[]};
 }
 const tbClipsOf = (T, id) => !T ? [] : id ? (((T.tracks || []).find(x => x.id === id) || {}).clips || []) : (T.gclips || []);
@@ -96,7 +96,7 @@ function tbClipView(o, c, isTab){
 function tbCleanNClips(x){
   const kind = x.kind, src = Array.isArray(x.clips) && x.clips.length && !x.clips.some(c => c && c.take != null) ? x.clips : [{id:1, at:x.at, cols:x.cols, notes:x.notes, seq:x.seq}], ids = new Set();
   const out = src.filter(c => c && typeof c === 'object').slice(0, 64).map(c => { let id = num(c.id, 1, 9e15, 0); if (!id || ids.has(id)) { id = 1; while (ids.has(id)) id++; } ids.add(id);
-    return Object.assign({id}, num(c.at, 1, 1e7, 0) ? {at:c.at} : {}, kind === 'keys' ? {notes:keysClean(c.notes)} : {cols:tbCleanCols(c.cols, kind === 'drums')}, kind === 'drums' && seqClean(c.seq) ? {seq:seqClean(c.seq)} : {}, typeof c.name === 'string' && c.name.trim() ? {name:c.name.trim().slice(0, 30)} : {}); });
+    return Object.assign({id}, num(c.at, 1, 1e7, 0) ? {at:c.at} : {}, kind === 'keys' ? {notes:keysClean(c.notes)} : {cols:tbCleanCols(c.cols, kind === 'drums')}, kind === 'drums' && seqClean(c.seq) ? {seq:seqClean(c.seq)} : {}, typeof c.name === 'string' && c.name.trim() ? {name:c.name.trim().slice(0, 30)} : {}, num(c.len, 1, 1e6, 0) ? {len:c.len} : {}, num(c.rep, 2, 64, 0) ? {rep:c.rep} : {}); });      // len: its length (ticks); rep: repeats
   return out.length ? out : [tbMkClip(kind)];
 }
 function tbClean(t){
@@ -159,13 +159,25 @@ const TB_MAXTR = 12;
 const tbKindName = k => ({gtr:'Guitar', bass:'Bass', drums:'Drums', audio:'Audio', wam:'Instrument', keys:'Keys'})[k] || 'Track';
 /* ---- the clips of the track being written: pick one (it's what the editor writes), a new one after the last, a copy
    of this one after it, or take it away. Each is named by the bar it starts on. ---- */
-const tbClipLen = (kind, c) => kind === 'keys' ? keysEnd({notes:c.notes || []}) : (c.cols || []).reduce((a, x) => a + x.d, 0);
+/* a clip's notes as written (ticks long), and as they play: cut or padded to its length (len), repeated (rep) times */
+const tbClipRaw = (kind, c) => kind === 'keys' ? keysEnd({notes:c.notes || []}) : (c.cols || []).reduce((a, x) => a + x.d, 0);
+const tbRepOfC = c => Math.max(1, Math.min(64, c.rep || 1));
+function tbClipBody(kind, c){
+  const L0 = tbClipRaw(kind, c), len = c.len > 0 ? c.len : L0, rep = tbRepOfC(c);
+  if (kind === 'keys') { const one = (c.notes || []).filter(n => n[0] < len).map(n => n[0] + n[1] > len ? [n[0], len - n[0], n[2], n[3]] : n), notes = [];
+    for (let r = 0; r < rep; r++) one.forEach(n => notes.push(r ? [n[0] + r * len, n[1], n[2], n[3]] : n)); return {notes, dur:len * rep}; }
+  if (rep === 1 && !(c.len > 0)) return {cols:c.cols || [], dur:L0};      // as it is
+  const one = []; let t = 0; for (const col of c.cols || []) { if (t >= len) break; const d = Math.min(col.d, len - t); one.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; }
+  if (t < len) one.push({d:len - t, n:[]});      // shorter than its length: silence to the end
+  const cols = []; for (let r = 0; r < rep; r++) cols.push(...one); return {cols, dur:len * rep};
+}
+const tbClipLen = (kind, c) => tbClipBody(kind, c).dur;      // how long it plays, repeats and all
 function tbClipBar(T){
   const tr = tbTrack(T), id = tr ? tr.id : 0; if (tr && tr.kind === 'audio') return '';
   const cs = tbClipsOf(T, id).slice().sort((x, y) => (x.at || 0) - (y.at || 0)), cur = tbClipCur(T, id), bt = T.beats * TQ, kind = tr ? tr.kind : 'gtr';
   const name = c => c.name || 'Bar ' + (Math.floor((c.at || 0) / bt) + 1), bars = c => Math.max(1, Math.ceil(tbClipLen(kind, c) / bt));
   return `<div class="row tbtracks tbclips"><span class="info">Clips</span><div class="seg wrapseg" aria-label="Its clips">${cs.map(c => `<button type="button" data-act="tbnclip" data-v="${c.id}" aria-pressed="${c === cur}" title="${esc(name(c))}: ${bars(c)} bar${bars(c) > 1 ? 's' : ''}">${esc(name(c))}</button>`).join('')}</div>
-    <button type="button" class="chip" data-act="tbnclipnew" title="A new, empty clip after the last one">＋ Clip</button><button type="button" class="chip" data-act="tbnclipdup" title="A copy of this clip, right after it">⧉ Copy</button>${cs.length > 1 ? `<button type="button" class="ib" data-act="tbnclipdel" aria-label="${tbDelArm === 'cl' + (cur || {}).id ? 'Tap again to take this clip away' : 'Take this clip away'}">${tbDelArm === 'cl' + (cur || {}).id ? '✕?' : '✕'}</button>` : ''}</div>`;
+    <button type="button" class="chip" data-act="tbnclipnew" title="A new, empty clip after the last one">＋ Clip</button><button type="button" class="chip" data-act="tbnclipdup" title="A copy of this clip, right after it">⧉ Copy</button>${cur ? noteClipTools(T, cur) : ""}${cs.length > 1 ? `<button type="button" class="ib" data-act="tbnclipdel" aria-label="${tbDelArm === 'cl' + (cur || {}).id ? 'Tap again to take this clip away' : 'Take this clip away'}">${tbDelArm === 'cl' + (cur || {}).id ? '✕?' : '✕'}</button>` : ''}</div>`;
 }
 /* the clip actions; true when they've drawn the screen themselves */
 function tbClipAct(act, v){
@@ -552,9 +564,10 @@ async function tbAudLoad(id, blob){
 /* a clip's length in seconds (null until its take is loaded) */
 const tbClipDur = c => { const A = tbAudC[c.take]; return A && A.buf ? Math.max(0.02, c.len != null ? Math.min(c.len, A.buf.duration - c.off) : A.buf.duration - c.off) : (c.len || null); };
 /* the region (bars to loop or punch into): ticks, on bar lines */
+function tbFadeOk(v){ return typeof v === "number" && v > 0 && v <= 30; }      // (a function: the saved tabs are read before this line runs)
 function regClean(r){ return r && num(r.a, 0, 1e7, -1) >= 0 && num(r.b, 1, 1e7, 0) > r.a ? {a:r.a, b:r.b} : null; }
 function tbCleanClips(cs){
-  return (Array.isArray(cs) ? cs : []).filter(c => c && num(c.take, 1, 9e15, 0) && num(c.at, 0, 1e9, -1) >= 0).slice(0, 200).map(c => Object.assign({id:num(c.id, 1, 9e15, 0) || c.take, take:c.take, at:c.at, off:typeof c.off === 'number' && c.off >= 0 && c.off < 3600 ? c.off : 0, name:String(c.name || 'Take').slice(0, 60)}, typeof c.len === 'number' && c.len > 0 && c.len < 3600 ? {len:c.len} : {}, num(c.stack, 1, 9e15, 0) ? {stack:c.stack} : {}, c.alt === true ? {alt:true} : {}));      // (stack: the takes of one place; alt: one not playing)
+  return (Array.isArray(cs) ? cs : []).filter(c => c && num(c.take, 1, 9e15, 0) && num(c.at, 0, 1e9, -1) >= 0).slice(0, 200).map(c => Object.assign({id:num(c.id, 1, 9e15, 0) || c.take, take:c.take, at:c.at, off:typeof c.off === 'number' && c.off >= 0 && c.off < 3600 ? c.off : 0, name:String(c.name || 'Take').slice(0, 60)}, typeof c.len === 'number' && c.len > 0 && c.len < 3600 ? {len:c.len} : {}, num(c.stack, 1, 9e15, 0) ? {stack:c.stack} : {}, c.alt === true ? {alt:true} : {}, tbFadeOk(c.fi) ? {fi:c.fi} : {}, tbFadeOk(c.fo) ? {fo:c.fo} : {}, num(c.rep, 2, 64, 0) ? {rep:c.rep} : {}));      // fi, fo: fades (seconds); rep: plays that many times      // (stack: the takes of one place; alt: one not playing)
 }
 function tbVolOk(v){ return typeof v === 'number' && v >= 0 && v <= 1.5 && v !== 1; }
 function tbPanOk(v){ return typeof v === 'number' && v >= -1 && v <= 1 && v !== 0; }
@@ -572,12 +585,12 @@ const tbClipOf = (T, id) => { const tr = T && T.track; return tr && (tr.clips ||
 function tbAudioHtml(T){
   const TT = tbTab(), tr = T.track, bt = TT.beats * TQ, PX = 1.25, spt = 60 / TT.bpm / TQ;      // 30 px a beat
   let end = 4 * bt;
-  tbLanes(TT).forEach(L => { if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c); end = Math.max(end, c.at + (d || 4) / spt); }); else end = Math.max(end, tbStarts(L)[L.cols.length]); });
+  tbLanes(TT).forEach(L => { if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); end = Math.max(end, c.at + (d || 4) / spt); }); else end = Math.max(end, tbStarts(L)[L.cols.length]); });
   end = Math.max(end, tba.at + bt); const bars = Math.ceil(end / bt) + 1, W = bars * bt * PX;
   let beats = ''; for (let x = 0; x < bars * bt; x += TQ) beats += `<i data-act="tbaudat" data-v="${x}" class="${x % bt ? '' : 'bar'}" style="left:${x * PX}px;width:${TQ * PX}px" title="Bar ${Math.floor(x / bt) + 1}, beat ${(x % bt) / TQ + 1}"></i>`;
   let ruler = ''; for (let b = 0; b < bars; b++) ruler += `<span style="left:${b * bt * PX + 3}px">${b + 1}</span>`;
-  const clips = (tr.clips || []).map(c => {
-    const A = tbAudC[c.take], d = tbClipDur(c), w = Math.max(18, (d || 4 * 60 / TT.bpm) / spt * PX); let wave = '';
+  const clips = (tr.clips || []).filter(c => !c.alt).map(c => {      // (a take that isn't the one playing: picked from Takes here)
+    const A = tbAudC[c.take], d = tbClipDur(c) && tbClipDur(c) * tbRepOfC(c), w = Math.max(18, (d || 4 * 60 / TT.bpm) / spt * PX); let wave = '';
     if (A && A.peaks) { const N = A.peaks.length, i0 = c.off / A.buf.duration * N, i1 = (c.off + d) / A.buf.duration * N, cols = Math.max(2, Math.floor(w / 2)); let p = '';
       for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor(i0 + (i1 - i0) * x / cols))] * 15; p += `M${x * 2} ${16 - v}V${16 + v}`; }
       wave = `<svg viewBox="0 0 ${cols * 2} 32" preserveAspectRatio="none" aria-hidden="true"><path d="${p}"/></svg>`; }
@@ -596,7 +609,7 @@ function tbAudioHtml(T){
         <span class="cl">Nudge</span><button type="button" class="ib" data-act="tbclipnudge" data-v="10" aria-label="10 ms earlier">−</button><button type="button" class="ib" data-act="tbclipnudge" data-v="-10" aria-label="10 ms later">+</button></div>
       <div class="row tbclipsel"><span class="cl">Start</span><button type="button" class="ib" data-act="tbcliptrim" data-e="s" data-v="-6" aria-label="Start a 16th sooner">⇤</button><button type="button" class="ib" data-act="tbcliptrim" data-e="s" data-v="6" aria-label="Cut a 16th off the start">⇥</button>
         <span class="cl">End</span><button type="button" class="ib" data-act="tbcliptrim" data-e="e" data-v="-6" aria-label="Cut a 16th off the end">⇤</button><button type="button" class="ib" data-act="tbcliptrim" data-e="e" data-v="6" aria-label="End a 16th later">⇥</button>
-        <button type="button" class="btn" data-act="tbclipdel">✕ Take</button></div>` : `<span class="info">Tap a beat to put the cursor there, or a take to move, trim or delete it.</span>`}
+        <button type="button" class="btn" data-act="tbclipdel">✕ Take</button></div>${audClipTools(null, sel)}` : `<span class="info">Tap a beat to put the cursor there, or a take to move, trim or delete it.</span>`}
     </div>
     ${stackHtml(T)}
     ${fold('tbtakes', 'Put a take here', tk.length || '', tk.length ? `<div class="phfavs">${tk.map(t => `<div class="phfav"><button type="button" class="btn" data-act="tbclipadd" data-v="${t.id}"><b>${esc(t.song)}</b><small>${fmt(t.ms)} · ${new Date(t.ts).toLocaleDateString()}</small></button></div>`).join('')}</div>` : '<span class="info">No takes yet. Record one here, or in Practice, Takes.</span>')}
@@ -640,7 +653,7 @@ function tbFxHtml(T){
   const rows = tbBoardHtml(L);
   // the envelope strip, as wide as the tab
   const bt = T.beats * TQ, PX = 1.25, E = (L.env || {})[fxEnv] || [], P = ENV_P[fxEnv], H = 72;
-  let end = 4 * bt; tbLanes(T).forEach(x => { if (x.kind === 'audio') (x.clips || []).forEach(c => { const d = tbClipDur(c); end = Math.max(end, c.at + (d || 4) * T.bpm / 60 * TQ); }); else end = Math.max(end, tbEndOf(T, x)); });
+  let end = 4 * bt; tbLanes(T).forEach(x => { if (x.kind === 'audio') (x.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); end = Math.max(end, c.at + (d || 4) * T.bpm / 60 * TQ); }); else end = Math.max(end, tbEndOf(T, x)); });
   const W = (Math.ceil(end / bt) + 1) * bt * PX, y = v => { const r = fxEnv === 'cut' ? Math.log(v / P[1]) / Math.log(P[2] / P[1]) : (v - P[1]) / (P[2] - P[1]); return H - 4 - r * (H - 8); };
   let grid = ''; for (let x = 0; x <= end + bt; x += TQ) grid += `<line x1="${x * PX}" y1="0" x2="${x * PX}" y2="${H}" class="${x % bt ? 'b' : 'bar'}"/>`;
   const need = {cut:'filter', drv:'drive', dly:'delay', rev:'reverb'}[fxEnv], live = !need || on.some(P => P.k === need);      // an envelope for an effect works on the first one of its kind
@@ -736,7 +749,7 @@ async function tbSave(blob, name){
 /* how long the tab is, in ticks: every heard track's end, on a bar line */
 function tbLength(T){
   const bt = T.beats * TQ, spt = 60 / T.bpm / TQ; let end = 0;
-  tbLanes(T).forEach(L => { if (!tbHeard(T, L)) return; if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c); if (d) end = Math.max(end, c.at + d / spt); }); else end = Math.max(end, tbEndOf(T, L)); });
+  tbLanes(T).forEach(L => { if (!tbHeard(T, L)) return; if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); if (d) end = Math.max(end, c.at + d / spt); }); else end = Math.max(end, tbEndOf(T, L)); });
   return Math.ceil(end / bt) * bt;
 }
 let tbWavBusy = false, tbWavErr = '';
@@ -1111,21 +1124,21 @@ const TL_PX = 0.6;      // pixels a tick: 14.4 a beat
 const tbOff = (T, L) => L.id ? ((T.tracks || []).find(x => x.id === L.id) || {}).at || 0 : T.gat || 0;
 function tbOrder(T, lanes){ const o = Array.isArray(T.order) ? T.order : []; if (!o.length) return lanes; const ix = id => { const i = o.indexOf(id); return i < 0 ? 1e6 + id : i; }; return lanes.slice().sort((a, b) => a.id === 0 ? -1 : b.id === 0 ? 1 : ix(a.id) - ix(b.id)); }
 function tbLaneEnd(T, L){
-  const spt = 60 / T.bpm / TQ; if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
+  const spt = 60 / T.bpm / TQ; if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c) * tbRepOfC(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
   return tbEndOf(T, L);
 }
 /* a lane's clips, each as it plays: from its start, and stopping where the next one starts */
 function tbClipSegs(kind, clips){
   const cs = (clips || []).filter(Boolean).slice().sort((x, y) => (x.at || 0) - (y.at || 0));
   return cs.map((c, i) => { const s = c.at || 0, nx = cs[i + 1] ? cs[i + 1].at || 0 : Infinity;
-    if (kind === 'keys') { const ns = (c.notes || []).filter(n => s + n[0] < nx); return {c, at:s, notes:ns, end:Math.min(nx, Math.max(s + TQ, s + keysEnd({notes:ns})))}; }
-    const cols = []; let t = s; for (const col of c.cols || []) { if (t >= nx) break; const d = Math.min(col.d, nx - t); cols.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; }
+    if (kind === 'keys') { const B = tbClipBody('keys', c), ns = B.notes.filter(n => s + n[0] < nx); return {c, at:s, notes:ns, end:Math.min(nx, Math.max(s + TQ, s + (c.len > 0 || c.rep > 1 ? B.dur : keysEnd({notes:ns}))))}; }
+    const cols = []; let t = s; for (const col of tbClipBody(kind, c).cols) { if (t >= nx) break; const d = Math.min(col.d, nx - t); cols.push(d === col.d ? col : Object.assign({}, col, {d})); t += d; }
     return {c, at:s, cols, end:Math.min(nx, Math.max(t, s + TQ))}; });
 }
 /* a small picture of a track: each clip (a box, its notes, hits or waveform in it) */
 function tbMini(T, L, W, H){
   const X = t => (t * TL_PX).toFixed(1), sel = (tbTrack(T) || {id:0}).id === L.id ? (L.kind === 'audio' ? tba.clip : (tbClipCur(T, L.id) || {}).id) : null; let s = '';
-  if (L.kind === 'audio') (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudC[c.take], d = tbClipDur(c) || 4 * 60 / T.bpm, w = d / (60 / T.bpm / TQ) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
+  if (L.kind === 'audio') (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudC[c.take], d = (tbClipDur(c) || 4 * 60 / T.bpm) * tbRepOfC(c), w = d / (60 / T.bpm / TQ) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
     if (A && A.peaks) { let p = ''; const N = A.peaks.length, cols = Math.max(2, Math.floor(w / 3)); for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor((c.off / A.buf.duration + d / A.buf.duration * x / cols) * N))] * (H / 2 - 5); p += `M${(c.at * TL_PX + x * 3).toFixed(1)} ${H / 2 - v}V${H / 2 + v}`; } g += `<path d="${p}" class="mwave"/>`; }
     else if (!A) tbAudLoad(c.take);
     s += `<g data-tlclip="${c.id}">${g}</g>`; });
@@ -1157,13 +1170,15 @@ function tbClipPick(id, clip){ const T = tbTab(); if (!T) return; const L = id ?
 document.addEventListener('pointerdown', e => {
   const grip = e.target.closest && e.target.closest('[data-tlgrip]'), body = !grip && e.target.closest && e.target.closest('[data-tlbody]'); if (!grip && !body) return;
   const id = +(grip ? grip.dataset.tlgrip : body.dataset.tlbody), lane = e.target.closest('.tlane'), cg = body && e.target.closest('[data-tlclip]'), clip = cg ? +cg.dataset.tlclip : null;
-  tlDrag = {id, clip, cg, kind:grip ? 'v' : 'h', x0:e.clientX, y0:e.clientY, lane, moved:false, hold:setTimeout(() => { if (tlDrag && !tlDrag.moved) { const d = tlDrag; tlDrag = null; if (d.clip != null) tbClipPick(d.id, d.clip); tbTlOpen(d.id); } }, 550)};
+  const bx = cg && (cg.querySelector('.mbox, .mclip') || cg).getBoundingClientRect(), au = !!(lane && lane.querySelector('.mclip')), edge = bx && bx.width > 20 ? (e.clientX > bx.right - 8 ? 'r' : au && e.clientX < bx.left + 8 ? 'l' : null) : null;      // by its edge: trim it
+  tlDrag = {id, clip, cg, edge, kind:grip ? 'v' : 'h', x0:e.clientX, y0:e.clientY, lane, moved:false, hold:setTimeout(() => { if (tlDrag && !tlDrag.moved) { const d = tlDrag; tlDrag = null; if (d.clip != null) tbClipPick(d.id, d.clip); tbTlOpen(d.id); } }, 550)};
   try { (grip || body).setPointerCapture(e.pointerId); } catch (x) {}
   if (grip) e.preventDefault();
 });
 document.addEventListener('pointermove', e => {
   if (!tlDrag) return; const d = tlDrag, dx = e.clientX - d.x0, dy = e.clientY - d.y0;
   if (!d.moved && Math.hypot(dx, dy) < 8) return; if (!d.moved) { d.moved = true; clearTimeout(d.hold); }
+  if (d.kind === 'h' && d.edge) { d.dtk = Math.round(dx / TL_PX / 6) * 6; const r = d.cg.querySelector('.mbox, .mclip'); if (r) { if (d.w0 == null) { d.w0 = +r.getAttribute('width'); d.x0r = +r.getAttribute('x'); } const px = d.dtk * TL_PX; if (d.edge === 'r') r.setAttribute('width', Math.max(4, d.w0 + px)); else { r.setAttribute('x', d.x0r + px); r.setAttribute('width', Math.max(4, d.w0 - px)); } } return; }      // trimming: the box follows
   if (d.kind === 'h') { const T = tbTab(), bt = T.beats * TQ, bars = Math.round(dx / (bt * TL_PX)), cs = tbClipList(T, d.id), mine = d.clip != null ? cs.filter(c => c.id === d.clip) : cs, off = mine.length ? Math.min(...mine.map(c => c.at || 0)) : 0;
     d.bars = Math.max(-Math.floor(off / bt), bars); const px = d.bars * bt * TL_PX;
     if (d.clip != null && d.cg) d.cg.setAttribute('transform', `translate(${px} 0)`); else d.lane.querySelector('svg').style.transform = `translateX(${px}px)`; }
@@ -1173,6 +1188,7 @@ document.addEventListener('pointerup', () => {
   if (!tlDrag) return; const d = tlDrag; tlDrag = null; clearTimeout(d.hold);
   const T = tbTab(); if (!T) return;
   if (!d.moved) { if (d.kind === 'h' && d.clip != null) { tbClipPick(d.id, d.clip); render(); } return; }      // a tap on a clip: it's the one written
+  if (d.kind === 'h' && d.edge) { if (d.dtk) clipTrim(T, d.id, d.clip, d.edge, d.dtk); tbClipPick(d.id, d.clip); if (tbp.on && !tbp.rec) tbStart(0); render(); return; }      // trimmed
   if (d.kind === 'h' && d.bars) { const bt = T.beats * TQ, dt = d.bars * bt;
     tbEditTab(X => { const tr = d.id ? (X.tracks || []).find(x => x.id === d.id) : null, audio = tr && tr.kind === 'audio';
       tbClipList(X, d.id).filter(c => d.clip == null || c.id === d.clip).forEach(c => { c.at = Math.max(0, (c.at || 0) + dt); if (!c.at && !audio) delete c.at; }); });
@@ -1208,7 +1224,7 @@ const keysEnd = L => (L.notes || []).reduce((e, n) => Math.max(e, n[0] + n[1]), 
 /* where any track ends, in ticks from the start of the tab */
 function tbEndOf(T, L){
   const spt = 60 / T.bpm / TQ;
-  if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
+  if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c) * tbRepOfC(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
   return (L.at || 0) + (L.kind === 'keys' ? keysEnd(L) : tbStarts(L)[L.cols.length]);
 }
 /* the built-in sounds: a few oscillators each, shaped by an envelope; a note rings on a little after it ends */
@@ -1741,8 +1757,15 @@ function tbEngine(a, M, S){
           const n = 24, arr = new Float32Array(n + 1); for (let i = 0; i <= n; i++) arr[i] = map(envAt(pts, a0 + (a1 - a0) * i / n)); P.setValueCurveAtTime(arr, at(a0) + 1e-4, at(a1) - at(a0) - 1e-4); } } catch (e) {}
     }
   };
-  /* an audio track: each clip from where the tab starts; returns the tick its last clip ends */
-  const aud = (L, tk0, at, spt, dest, pf) => { let end = tk0; (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudGet(c.take); if (!A) return; const full = tbClipDur(c), e = Math.min(c.at + full / spt, REG), dur = (e - c.at) * spt; end = Math.max(end, c.at + full / spt); if (e <= tk0 || dur <= 0) return;      /* another take of a stack: not played; past the region: cut */ const skip = Math.max(0, (tk0 - c.at) * spt), s = a.createBufferSource(); s.buffer = A.buf; s.connect(dest); if (pf && s.detune) pf(s.detune, Math.max(c.at, tk0), (dur - skip) / spt); s.start(at(Math.max(c.at, tk0)), c.off + skip, dur - skip); S.srcs.push(s); S.au = (S.au || 0) + 1; }); return end; };
+  /* an audio track: each clip (each of its repeats) from where the tab starts, faded in and out as it's set; returns the tick its last clip ends.
+     A take of a stack that isn't the one playing is left out; past the end of a region being looped, cut. */
+  const aud = (L, tk0, at, spt, dest, pf) => { let end = tk0; (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudGet(c.take); if (!A) return; const one = tbClipDur(c), rep = tbRepOfC(c);
+    for (let r = 0; r < rep; r++) { const s0 = c.at + r * one / spt, e = Math.min(s0 + one / spt, REG), dur = (e - s0) * spt; end = Math.max(end, s0 + one / spt); if (e <= tk0 || dur <= 0) continue;
+      const skip = Math.max(0, (tk0 - s0) * spt), s = a.createBufferSource(), g = a.createGain(); s.buffer = A.buf; s.connect(g); g.connect(dest);
+      const T0 = at(s0), t0 = at(Math.max(s0, tk0)), fi = Math.min(c.fi || 0, one / 2), fo = Math.min(c.fo || 0, one / 2), lvl = x => Math.min(1, fi ? x / fi : 1, fo ? (one - x) / fo : 1);
+      g.gain.setValueAtTime(Math.max(0, lvl(skip)), t0); if (fi && skip < fi) g.gain.linearRampToValueAtTime(1, T0 + fi);      // fade in
+      if (fo) { const f0 = Math.max(t0, T0 + one - fo); g.gain.setValueAtTime(Math.max(0, lvl(f0 - T0)), f0); g.gain.linearRampToValueAtTime(0, T0 + one); }      // fade out
+      if (pf && s.detune) pf(s.detune, Math.max(s0, tk0), (dur - skip) / spt); s.start(t0, c.off + skip, dur - skip); S.srcs.push(s); S.au = (S.au || 0) + 1; } }); return end; };
   const click = (when, acc) => { const cs = a.createBufferSource(), g = a.createGain(); cs.buffer = clickBuf(acc ? 'acc' : 'beat'); g.gain.value = 0.25; cs.connect(g); g.connect(M); cs.start(when); S.srcs.push(cs); };
   /* the guitar: rings until the next note on its string, a rest or a mute */
   const gtr = (cols, k0, st, at, spt, dest, pf, L) => {
@@ -2176,6 +2199,10 @@ function handleTab(act, b){
     case 'tbpunch': state.tabPunch = !state.tabPunch; save(); break;
     case 'tbregx': tbEditTab(X => { delete X.reg; }); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbtake': stackPick(+v); break;
+    case 'tbcsplit': clipSplit(); break;
+    case 'tbcrep': clipRepeat(+v); if (tbp.on && !tbp.rec) tbStart(0); break;
+    case 'tbfade': clipFade(b.dataset.e === 'fo' ? 'fo' : 'fi', +v); break;
+    case 'tbacopy': audCopy(); break;
     case 'tbonly': state.playOne = v === '1'; save(); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbcell': if (tbShift && !tbSel) tbSel = {a:Math.min(tbc.c, Math.max(0, T.cols.length - 1))}; tbc = {c:Math.min(+b.dataset.c, T.cols.length), s:+b.dataset.s}; tbNum = null; { const z = tbAt(T), q = z && z.n.find(x => x.s === tbc.s); if (q && T.kind === 'drums') drumHit(q.s, 0, null, q.t, kitCur()); else if (q && q.t !== 'x') pluck(TUNINGS[state.tuning].midi[q.s] + q.f); } break;
     case 'tbbpm': T.bpm = Math.max(30, Math.min(300, T.bpm + +v)); storeTabs(); break;
