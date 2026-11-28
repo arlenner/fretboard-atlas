@@ -11,18 +11,18 @@ wideQ.addEventListener && wideQ.addEventListener('change', () => { if (state.tab
 const tbArmed = {};
 const armOf = T => T && tbArmed[T.id] && (T.tracks || []).some(x => x.id === tbArmed[T.id] && x.kind === 'audio') ? tbArmed[T.id] : 0;
 
-/* a track's header controls: mute and solo dots (green on, red off) with their letter under them, arm (an audio track),
+/* a track's header controls: mute and solo dots (red on, green off) with their letter under them, arm (an audio track),
    volume, and a level meter that moves while it plays */
 function arrHead(T, L){
   const dot = (act, on, letter, label, cls) => `<button type="button" class="tldot${cls ? ' ' + cls : ''}${on ? ' on' : ''}" data-act="${act}" data-v="${L.id}" aria-pressed="${on}" aria-label="${label}" title="${label}"><i aria-hidden="true"></i><small>${letter}</small></button>`;
-  return `<div class="tlctl">${dot('tbmixmute', !!L.mute, 'M', 'Mute ' + esc(L.name))}${dot('tbmixsolo', !!L.solo, 'S', 'Solo ' + esc(L.name))}${L.kind === 'audio' ? dot('tbarm', armOf(T) === L.id, 'R', 'Arm ' + esc(L.name) + ' to record onto', 'arm') : ''}
+  return `<div class="tlctl">${dot('tbmixmute', !!L.mute, 'M', 'Mute ' + esc(L.name))}${dot('tbmixsolo', !!L.solo, 'S', 'Solo ' + esc(L.name))}${L.kind === 'audio' ? dot('tbarm', armOf(T) === L.id, 'R', 'Arm ' + esc(L.name) + ' to record onto (its input on the meter)', 'arm') : ''}${armOf(T) && armOf(T) === L.id ? dot('tbmon', !!(armIn && armIn.mon), 'H', 'Hear the input through ' + esc(L.name) + '’s effects (headphones; a little delay: an interface’s direct monitor has none)', 'mon') : ''}
     <input class="tlvol" type="range" min="0" max="150" step="1" value="${Math.round(L.vol * 100)}" data-mix="${L.id}" data-p="vol" aria-label="${esc(L.name)} volume" title="Volume"><span class="tlmeter" data-meter="${L.id}" aria-hidden="true"><i></i></span></div>`;
 }
 
 /* ---- the transport's own controls: Song (every track) or This track (only the one being written); where it is ---- */
 function arrTransport(){
   const T = tbTab(); if (!T) return '';
-  return `${arrOnly("tbonly")}<span class="tbpos" id="tbpos" title="Bar and beat">${arrPos(tbPosTick())}</span>`;
+  return `${arrOnly("tbonly")}<span class="tbpos" id="tbpos" title="Bar and beat">${arrPos(tbPosTick())}</span>${regTransport()}`;
 }
 /* Song or Track (in the transport; on a phone, by the tracks, where there is room) */
 function arrOnly(cls){

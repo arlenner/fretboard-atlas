@@ -711,7 +711,7 @@ async function takeStart(over){
     }
     r.stream.getAudioTracks().forEach(t => { t.onended = () => { if (rec === R) takeStop(); }; });
     if (R.mr) R.mr.start(1000); R.t0 = Date.now(); rec = R;
-    if (ov === 'track') { const T = tbTab(), A = tbDoc(); if (loop.on) loopStop(); if (metro.on) metroStop(); R.recA = getAudio().currentTime; R.tab = T.id; R.trk = A.track.id; tbStart(0, {rec:true, tick:tba.at}); R.owned = 'track'; R.base = tbp.base; R.tk0 = tbp.tk0; R.song = song || T.name + ' · ' + A.track.name; }
+    if (ov === 'track') { const T = tbTab(), A = tbDoc(); if (loop.on) loopStop(); if (metro.on) metroStop(); R.recA = getAudio().currentTime; R.tab = T.id; R.trk = A.track.id; tbStart(0, {rec:true, tick:tba.at}); R.owned = 'track'; R.base = tbp.base; R.tk0 = tbp.tk0; recMeta(R); R.song = song || T.name + ' · ' + A.track.name; }
     else if (ov === 'tab') { const T = tbTab(); if (loop.on) loopStop(); if (metro.on) metroStop(); tbStart(0); R.owned = 'tab'; R.song = song || T.name; }
     else if (ov === 'loop') { if (!loop.on) { const had = metro.on; loopStart(true); R.owned = had ? 'loop' : 'both'; } R.song = song || loop.chords.slice(0, 8).map(x => x.name).join(' ') + (loop.chords.length > 8 ? ' …' : ''); }
     else if (ov === 'click') { if (!metro.on) { metroStart(); R.owned = 'metro'; } R.song = song || 'Over a click'; }

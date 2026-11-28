@@ -613,8 +613,8 @@ body.pv-done .neck-wrap{display:none !important}
 /* the arrangement's track headers: mute and solo dots (green on, red off) with a letter under each, arm, volume, a meter */
 .tlctl{display:flex; align-items:center; gap:3px; flex:none}
 .tldot{display:flex; flex-direction:column; align-items:center; gap:1px; width:20px; padding:2px 0; border:0; background:none; color:var(--muted); font:inherit; cursor:pointer}
-.tldot i{display:block; width:11px; height:11px; border-radius:50%; background:#d64545; box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}
-.tldot.on i{background:#2fae62; box-shadow:0 0 0 2px color-mix(in srgb, #2fae62 30%, transparent)}
+.tldot i{display:block; width:11px; height:11px; border-radius:50%; background:#2fae62; box-shadow:inset 0 0 0 1px rgba(0,0,0,.18)}      /* off: green */
+.tldot.on i{background:#d64545; box-shadow:0 0 0 2px color-mix(in srgb, #d64545 30%, transparent)}      /* on: red */
 .tldot small{font-size:8px; font-weight:800; line-height:1; letter-spacing:.02em}
 .tldot.arm i{background:transparent; box-shadow:inset 0 0 0 2px #c44}
 .tldot.arm.on i{background:#e23b3b; box-shadow:0 0 0 2px rgba(226,59,59,.35)}
@@ -1133,3 +1133,15 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
   body.pv{padding-bottom:calc(16px + env(safe-area-inset-bottom, 0px))}
   body.rotated .rotate-hint{display:none}
 }
+/* the region: bars to loop or punch into, on the ruler and across the lanes */
+.tlbars{cursor:crosshair}
+.tlreg{position:absolute; top:0; bottom:0; background:color-mix(in srgb, var(--accent) 30%, transparent); border-left:2px solid var(--accent); border-right:2px solid var(--accent); pointer-events:none}
+.tlbody{position:relative}
+.tlregl{position:absolute; top:0; bottom:0; background:color-mix(in srgb, var(--accent) 8%, transparent); pointer-events:none}
+.tbreg{display:inline-flex; align-items:center; gap:4px; padding:1px 2px 1px 8px; border-radius:8px; background:color-mix(in srgb, var(--accent) 14%, transparent)}
+.tbreg b{font-size:12px; font-variant-numeric:tabular-nums}
+@media (max-width: 560px){ .tbreg b{display:none} }
+/* the armed track: its input on the meter (blue), and hearing it */
+.tlmeter i.in{background:#3f8fe0}
+.tldot.mon i{background:transparent; box-shadow:inset 0 0 0 2px var(--muted)}
+.tldot.mon.on i{background:#3f8fe0; box-shadow:0 0 0 2px rgba(63,143,224,.35)}
