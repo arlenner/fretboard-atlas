@@ -102,7 +102,7 @@ function tbCleanNClips(x){
 function tbClean(t){
   if (!t || typeof t !== 'object' || !(Array.isArray(t.cols) || Array.isArray(t.gclips))) return null;
   const ids = new Set(), tracks = (Array.isArray(t.tracks) ? t.tracks : []).filter(x => x && TB_KINDS[x.kind] && num(x.id, 1, 9e15, 0) && !ids.has(x.id) && ids.add(x.id)).slice(0, 12)
-    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad'].includes(x.snd) ? {snd:x.snd} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}));
+    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}));
   return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat})},
     t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 13)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, tracks.length ? {tracks} : {}));
 }
@@ -565,6 +565,8 @@ async function tbAudLoad(id, blob){
 const tbClipDur = c => { const A = tbAudC[c.take]; return A && A.buf ? Math.max(0.02, c.len != null ? Math.min(c.len, A.buf.duration - c.off) : A.buf.duration - c.off) : (c.len || null); };
 /* the region (bars to loop or punch into): ticks, on bar lines */
 function tbFadeOk(v){ return typeof v === "number" && v > 0 && v <= 30; }      // (a function: the saved tabs are read before this line runs)
+/* the synth's preset and knobs, cleaned (a function: saved tabs are read before the synth's file loads) */
+function synClean(s){ if (!s || typeof s !== "object" || typeof s.p !== "string" || !/^[a-z]{1,12}$/.test(s.p)) return null; const k = {}; if (s.k && typeof s.k === "object") ["b", "q", "a", "r", "d", "c"].forEach(n => { if (num(s.k[n], 0, 100, -1) >= 0 && s.k[n] !== 50) k[n] = s.k[n]; }); return Object.assign({p:s.p}, Object.keys(k).length ? {k} : {}); }
 function regClean(r){ return r && num(r.a, 0, 1e7, -1) >= 0 && num(r.b, 1, 1e7, 0) > r.a ? {a:r.a, b:r.b} : null; }
 function tbCleanClips(cs){
   return (Array.isArray(cs) ? cs : []).filter(c => c && num(c.take, 1, 9e15, 0) && num(c.at, 0, 1e9, -1) >= 0).slice(0, 200).map(c => Object.assign({id:num(c.id, 1, 9e15, 0) || c.take, take:c.take, at:c.at, off:typeof c.off === 'number' && c.off >= 0 && c.off < 3600 ? c.off : 0, name:String(c.name || 'Take').slice(0, 60)}, typeof c.len === 'number' && c.len > 0 && c.len < 3600 ? {len:c.len} : {}, num(c.stack, 1, 9e15, 0) ? {stack:c.stack} : {}, c.alt === true ? {alt:true} : {}, tbFadeOk(c.fi) ? {fi:c.fi} : {}, tbFadeOk(c.fo) ? {fo:c.fo} : {}, num(c.rep, 2, 64, 0) ? {rep:c.rep} : {}));      // fi, fo: fades (seconds); rep: plays that many times      // (stack: the takes of one place; alt: one not playing)
@@ -817,7 +819,7 @@ function midiBytes(T){
   const us = Math.round(60e6 / T.bpm), tracks = [track([{t:0, o:0, d:text(3, T.name)}, {t:0, o:1, d:[0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255]}, {t:0, o:2, d:[0xff, 0x58, 4, T.beats, 2, 24, 8]}])];
   let ch = 0;
   tbLanes(T).forEach(L => {
-    if (L.kind === 'keys') { const ns = L.notes || []; if (!ns.length) return; if (ch % 16 === 9) ch++; const c0 = ch % 16; ch++; const o = L.at || 0, evs = [{t:0, o:0, d:text(3, L.name)}, {t:0, o:1, d:[0xc0 | c0, ({ep:4, organ:16, synth:81, pad:89})[L.snd] || 0]}, {t:0, o:1, d:[0xb0 | c0, 7, Math.round(Math.min(1, L.vol) * 100)]}, {t:0, o:1, d:[0xb0 | c0, 10, Math.round(64 + L.pan * 63)]}];
+    if (L.kind === 'keys') { const ns = L.notes || []; if (!ns.length) return; if (ch % 16 === 9) ch++; const c0 = ch % 16; ch++; const o = L.at || 0, evs = [{t:0, o:0, d:text(3, L.name)}, {t:0, o:1, d:[0xc0 | c0, (L.snd === 'syn' ? ({Bass:38, Lead:81, Pad:89, Keys:11, Pluck:46, Brass:62, Chip:80})[(SYN_BY[(L.syn || {}).p] || SYN[0]).cat] : ({ep:4, organ:16, synth:81, pad:89})[L.snd]) || 0]}, {t:0, o:1, d:[0xb0 | c0, 7, Math.round(Math.min(1, L.vol) * 100)]}, {t:0, o:1, d:[0xb0 | c0, 10, Math.round(64 + L.pan * 63)]}];
       ns.forEach(n => evs.push({t:(n[0] + o) * K, o:3, d:[0x90 | c0, n[2], n[3]]}, {t:(n[0] + o + n[1]) * K, o:2, d:[0x80 | c0, n[2], 0]})); tracks.push(track(evs)); return; }
     if (L.kind === 'audio' || !L.cols.some(c => c.n.length)) return;
     const st = tbStarts(L).map(x => x + (L.at || 0)), evs = [{t:0, o:0, d:text(3, L.name)}], drum = L.kind === 'drums';
@@ -1250,7 +1252,7 @@ function tbSeqPage(T, TT, list){
 /* ---- keys tracks: notes on a piano roll, written on a keyboard where the neck is (a tap puts the note in at the cursor) or
    drawn on the roll. A note is [start tick, length, MIDI note, velocity]. The sound is made here (piano, electric piano,
    organ, synth, pad: they play in the WAV too) or by a plugin instrument. ---- */
-const KEYS_SND = {piano:'Piano', ep:'Electric piano', organ:'Organ', synth:'Synth', pad:'Pad'};
+const KEYS_SND = {piano:'Piano', ep:'Electric piano', organ:'Organ', synth:'Synth', pad:'Pad', syn:'Synth presets'};      // syn: the built-in synth, its preset and knobs in tr.syn (synth.js)
 const KEYS_LO = 36, KEYS_HI = 96;      // C2 to C7 on the keyboard
 const kst = {at:0, sel:-1, lo:55, drag:null};      // the cursor, the note picked, the lowest row the roll shows, a drag
 const isBlack = p => [1, 3, 6, 8, 10].includes(p % 12);
@@ -1265,6 +1267,7 @@ function tbEndOf(T, L){
 }
 /* the built-in sounds: a few oscillators each, shaped by an envelope; a note rings on a little after it ends */
 function keysVoice(a, dest, snd, p, t0, dur, vel, srcs, pfn){
+  if (snd && typeof snd === 'object') return synthVoice(a, dest, snd, p, t0, dur, vel, srcs, pfn);      // the built-in synth: its patch
   const f = 440 * Math.pow(2, (p - 69) / 12), v = vel / 127, g = a.createGain(), out = a.createGain(); out.gain.value = 0.22 * v; g.connect(out); out.connect(dest);
   const osc = (type, fr, gain, det) => { const o = a.createOscillator(), og = a.createGain(); o.type = type; o.frequency.value = fr; if (det) o.detune.value = det; if (pfn) pfn(o.detune, det || 0); og.gain.value = gain; o.connect(og); og.connect(g); srcs.push(o); return o; };
   const t1 = t0 + dur; let end = t1 + 0.3, os = [];
@@ -1283,7 +1286,7 @@ function keysVoice(a, dest, snd, p, t0, dur, vel, srcs, pfn){
 function keysPlayNow(tr, p, vel){
   const a = getAudio(); if (!a) return; if (a.state !== 'running') a.resume().catch(() => {});
   const W = tr.url && wamI[tr.id]; if (W && W.inst) { try { if (!W.dest) W.inst.audioNode.connect(master); W.inst.audioNode.scheduleEvents({type:'wam-midi', time:a.currentTime, data:{bytes:[0x90, p, vel || 100]}}, {type:'wam-midi', time:a.currentTime + 0.45, data:{bytes:[0x80, p, 0]}}); } catch (e) {} return; }
-  keysVoice(a, tbTapDest(), tr.snd || 'piano', p, a.currentTime + 0.01, 0.4, vel || 100, []);      // through the track's pedals
+  keysVoice(a, tbTapDest(), tr.snd === 'syn' ? synPatch(tr) : tr.snd || 'piano', p, a.currentTime + 0.01, 0.4, vel || 100, []);      // through the track's pedals
 }
 /* the keyboard, where the neck is: the notes at the cursor are lit */
 function keysBoardHtml(tr){
@@ -1323,7 +1326,7 @@ function tbKeysHtml(T){
     ${n ? `<div class="row nw tbclipsel"><b>${pName(n[2])}</b><span class="cl">How hard</span><div class="seg">${[[50, 'Soft'], [90, 'Medium'], [120, 'Hard']].map(([v, t]) => `<button type="button" data-act="tbkvel" data-v="${v}" aria-pressed="${Math.abs(n[3] - v) < 15}">${t}</button>`).join('')}</div><button type="button" class="btn" data-act="tbkdel">✕ Note</button></div>` : ''}
     <div class="row nw"><span class="rl">Sound</span><div class="seg wrapseg" aria-label="Its sound">${Object.entries(KEYS_SND).map(([k, t]) => `<button type="button" data-act="tbksnd" data-v="${k}" aria-pressed="${!tr.url && (tr.snd || 'piano') === k}">${t}</button>`).join('')}<button type="button" data-act="tbksnd" data-v="plug" aria-pressed="${!!tr.url}">Plugin…</button></div></div>
     <span class="hint tip">Tap the keyboard up top to put a note in at the cursor (tap the ruler to move the cursor); or tap the roll. Drag a note to move it, drag its right end to make it longer or shorter, double tap it to take it out. ▲ ▼ show other octaves; a number on them says how many notes are out of sight.</span></div>
-    ${tr.url || kst.plug ? tbWamHtml(T) : tbRepHtml(tr)}`;
+    ${tr.url || kst.plug ? tbWamHtml(T) : (tr.snd === "syn" ? synthHtml(tr) : "") + tbRepHtml(tr)}`;
 }
 function tbKeysPage(T, TT, list){
   return `<div class="tbx">${tbTracksHtml(TT)}${tbKeysHtml(T)}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
@@ -1883,7 +1886,7 @@ function tbEngine(a, M, S){
         const o = L.at || 0, ns = (L.notes || []).filter(n => n[0] + o >= tk0 && n[0] + o < REG).map(n => n[0] + o + n[1] > REG ? [n[0], REG - o - n[0], n[2], n[3]] : n); if (!ns.length) return; endTick = Math.max(endTick, o + keysEnd(L)); lanes++; const dest = out(L, T);
         if (L.url) { const W = wamGet(L, a); if (!W) return; const nn = W.inst.audioNode; if (W.dest !== dest) { try { nn.disconnect(); } catch (x) {} nn.connect(dest); W.dest = dest; }
           try { nn.scheduleEvents(...bendOf(L, tk0, o + keysEnd(L)), ...ns.flatMap(n => [{type:'wam-midi', time:at(n[0] + o), data:{bytes:[0x90, n[2], n[3]]}}, {type:'wam-midi', time:at(n[0] + o + n[1]), data:{bytes:[0x80, n[2], 0]}}])); } catch (x) {} S.wam = (S.wam || 0) + ns.length; }
-        else { const pf = pfOf(L); ns.forEach(n => keysVoice(a, dest, L.snd || 'piano', n[2], at(n[0] + o), n[1] * spt, n[3], S.srcs, pf ? (prm, b) => pf(prm, n[0] + o, n[1] + 2 * TQ, b) : null)); S.keys = (S.keys || 0) + ns.length; }
+        else { const pf = pfOf(L); ns.forEach(n => keysVoice(a, dest, L.snd === 'syn' ? synPatch(L) : L.snd || 'piano', n[2], at(n[0] + o), n[1] * spt, n[3], S.srcs, pf ? (prm, b) => pf(prm, n[0] + o, n[1] + 2 * TQ, b) : null)); S.keys = (S.keys || 0) + ns.length; }
         played.push(L); return;
       }
       if (L.kind === 'wam') {      // a plugin: its notes as MIDI, at their times
@@ -2257,6 +2260,8 @@ function handleTab(act, b){
     case 'tbpunch': state.tabPunch = !state.tabPunch; save(); break;
     case 'tbregx': tbEditTab(X => { delete X.reg; }); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbtake': stackPick(+v); break;
+    case 'tbsynp': { const tr = T.track; if (!tr || tr.kind !== 'keys' || !SYN_BY[v]) break; tbEditTab(() => { tr.syn = {p:v}; }); keysPlayNow(tr, synMid(v), 100); break; }      // a preset: its own knobs (all in the middle)
+    case 'tbsynk': { const tr = T.track, s = tr && tr.syn; if (!s || !s.k) break; tbEditTab(() => { delete s.k[v]; if (!Object.keys(s.k).length) delete s.k; }); keysPlayNow(tr, synMid(s.p), 100); break; }
     case 'tbcsplit': clipSplit(); break;
     case 'tbcrep': clipRepeat(+v); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbfade': clipFade(b.dataset.e === 'fo' ? 'fo' : 'fi', +v); break;

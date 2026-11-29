@@ -1158,3 +1158,12 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .tlbody .mgrip{fill:var(--accent); opacity:.75; touch-action:none; cursor:ew-resize}
 .tlzoom{gap:2px; justify-content:flex-end}
 .tlzoom .info{font-size:10px; margin-right:2px}
+/* the built-in synth: presets by kind, then six knobs */
+.syn{margin:6px 0 10px}
+.syncat{margin:4px 0}
+.syncat small{display:block; font-size:10px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); margin:2px 0}
+.syntile{min-width:84px}
+.synknobs{display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:6px 14px; margin:8px 0}
+.synk{display:grid; grid-template-columns:1fr auto; align-items:center; gap:2px 6px}
+.synk small{grid-column:1 / -1; font-size:11px; color:var(--muted)}
+.synk input{width:100%; accent-color:var(--accent)}
