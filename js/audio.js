@@ -11,6 +11,7 @@ function getAudio(){
     // iOS 17+: treat this as media playback so the ring/silent switch doesn't mute it
     try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
     ac = new AC({latencyHint:'interactive'});
+    { const a = ac, seen = () => { if (a.state === 'running') a.__ran = true; }; a.addEventListener('statechange', seen); seen(); }      // it has played: a restart later is worth saying
     master = ac.createDynamicsCompressor();            // keeps six-note strums from clipping
     master.threshold.value = -10; master.ratio.value = 4;
     bus = ac.createGain(); bus.connect(ac.destination);
@@ -34,8 +35,10 @@ function silentWav(){
 function unlockAudio(){
   // runs even with tap sounds off: the metronome, loop and Play buttons still need a running (and, on iOS, unmuted) engine,
   // and this is what wakes the engine after a phone call or a trip to another app
-  const a = getAudio(); if (!a) return;
-  if (a.state !== 'running') a.resume().catch(() => {});
+  let a = getAudio(); if (!a) return;
+  if (audioStuck(a)) a = audioRestart();      // a tap is the one moment a fresh engine is allowed to start
+  if (a.state !== 'running') audioResume(a, true);
+  if (silentEl && silentEl.paused) { const pr = silentEl.play(); if (pr && pr.catch) pr.catch(() => {}); }      // iOS pauses it in the background, and without it the silent switch mutes the app
   if (unlocked) return;
   try { const b = a.createBuffer(1, 1, 22050), s = a.createBufferSource(); s.buffer = b; s.connect(a.destination); s.start(0); } catch (e) {}
   if (IS_IOS && !navigator.audioSession) {
@@ -48,6 +51,31 @@ function unlockAudio(){
   unlocked = true;
 }
 ['pointerdown', 'touchend', 'keydown'].forEach(ev => document.addEventListener(ev, unlockAudio, {capture:true, passive:true}));
+/* the engine can come back from a while in the background (or a reload, or another app's sound) unable to play:
+   paused and never resuming, "interrupted", closed, or "running" with its clock stopped. Each of those is seen here,
+   and the next tap starts a fresh engine in its place. */
+function audioResume(a, tap){      // (only a tap's resume counts: without one, browsers are allowed to refuse)
+  const p = a.resume(); if (p && p.catch) p.catch(() => {});
+  if (tap) setTimeout(() => { if (ac === a && a.state !== 'running' && document.visibilityState === 'visible') a.__stuck = true; }, 1000);
+}
+const audioMicBusy = () => !!((typeof rec !== 'undefined' && rec) || (typeof tc !== 'undefined' && tc) || tuner.on || (typeof armIn !== 'undefined' && armIn));      // the mic is on this engine: leave it be
+function audioStuck(a){ return (a.state === 'closed' || !!a.__stuck) && !audioMicBusy(); }
+function audioProbe(){      // is the clock moving?
+  const a = ac; if (!a || a.state !== 'running' || a.__probe) return;
+  const t0 = a.currentTime, w0 = performance.now(); a.__probe = true;
+  setTimeout(() => { a.__probe = false; if (ac !== a || a.state !== 'running' || document.visibilityState !== 'visible') return;
+    const dw = (performance.now() - w0) / 1000, dt = a.currentTime - t0; if (dw > 0.3 && dt < 0.01) a.__stuck = true; }, 450);
+}
+function audioRestart(){
+  const ran = !!ac.__ran, was = metro.on || tbp.on || sp.on || drone.on;
+  if (tbp.on) tbStop(true); if (sp.on) scalePlayStop(true);
+  const a = rebuildAudio(); audioResume(a, true);
+  if (ran) toast(was ? 'Sound had stopped, so it’s been restarted. Press play again.' : 'Sound had stopped, so it’s been restarted.');      // (an engine that never played: swapped quietly)
+  return a;
+}
+function audioCheck(){ if (!ac || document.visibilityState !== 'visible') return; if (ac.state === 'running') audioProbe(); else if (ac.state !== 'closed') audioResume(ac); }
+document.addEventListener('visibilitychange', audioCheck); addEventListener('pageshow', audioCheck); addEventListener('focus', audioCheck);
+setInterval(() => { if (document.visibilityState === 'visible' && (metro.on || tbp.on || sp.on)) audioProbe(); }, 5000);      // while something plays
 function warnIfBlocked(){
   setTimeout(() => {
     if (!state.sound || !ac || ac.state === 'running' || blockedWarned) return;
