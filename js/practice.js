@@ -133,7 +133,7 @@ const QUIZ_TYPES = {
   'find-note':     {name:'Find the note',     desc:'Tap every place a note appears in the range.'},
   'name-note':     {name:'Name the note',     desc:'A fret is marked. Pick its note name.'},
   'find-interval': {name:'Find the interval', desc:'A root is shown. Tap the interval within 4 frets of it.'},
-  'name-interval': {name:'Name the interval', desc:'Two dots are shown. Name the distance from the root.'},
+  'name-interval': {name:'Name the interval', desc:'Two dots are shown and played. Name the distance from the root.', plays:true},
   'ear-interval':  {name:'Hear the interval', desc:'Two notes play, low then high. Name the interval.', ear:true},
   'ear-chord':     {name:'Hear the chord',    desc:'A chord plays. Name its quality.', ear:true},
   'ear-find':      {name:'Hear it, find it',  desc:'The root is shown and played, then a second note. Tap it.', ear:true}
@@ -146,6 +146,7 @@ function quizPlay(){
   if (quiz.type === 'ear-interval') { pluck(q.rootMidi, 0, true); pluck(q.rootMidi + q.iv, 0.75, true); }
   else if (quiz.type === 'ear-chord') strumMidis(chordMidis(q.root, EAR_CHORDS[q.ci][0]), 0.045, true);
   else if (quiz.type === 'ear-find') { pluck(tun[q.root.s] + q.root.f, 0, true); pluck(q.targetMidi, 0.8, true); }
+  else if (quiz.type === 'name-interval') { const rm = tun[q.root.s] + q.root.f; pluck(rm, 0, true); pluck(rm + q.iv, 0.75, true); }      // the root, then the interval above it
 }
 const QUIZ_RANGES = {'0-5':[0, 5], '0-12':[0, 12], '0-24':[0, 24]};
 const QUIZ_LENGTHS = {q10:{mode:'count', n:10, label:'10 questions'}, q20:{mode:'count', n:20, label:'20 questions'}, t60:{mode:'time', s:60, label:'60 seconds'}, t120:{mode:'time', s:120, label:'2 minutes'}};
@@ -213,7 +214,7 @@ function quizNext(){
     break;
   }
   quiz.qt = Date.now();
-  if (QUIZ_TYPES[quiz.type].ear) setTimeout(() => { if (quiz && quiz.q) quizPlay(); }, 250);
+  if (QUIZ_TYPES[quiz.type].ear || QUIZ_TYPES[quiz.type].plays) setTimeout(() => { if (quiz && quiz.q) quizPlay(); }, 250);
 }
 function quizPrompt(){
   const q = quiz.q; if (!q) return '';
@@ -346,7 +347,7 @@ function quizStripHtml(){
   const prog = quiz.mode === 'count' ? `${Math.min(quiz.n + 1, quiz.limit)}/${quiz.limit}` : `${quiz.n} done`;
   return `<span class="st-item"><small>Quiz · ${prog}</small><span>${quizPrompt()}</span></span>
     ${answers ? `<span class="qanswers">${answers}</span>` : ''}
-    ${QUIZ_TYPES[quiz.type].ear ? '<button type="button" class="ib" data-act="qreplay">▶ Hear again</button>' : ''}
+    ${QUIZ_TYPES[quiz.type].ear || QUIZ_TYPES[quiz.type].plays ? '<button type="button" class="ib" data-act="qreplay">▶ Hear again</button>' : ''}
     <span class="qscore"><b class="okc">✓ ${quiz.ok}</b> <b class="badc">✕ ${quiz.bad}</b></span>
     ${quiz.mode !== 'session' ? `<span class="t" data-quiz-time>${quiz.mode === 'time' ? fmt(quiz.endsAt - Date.now()) : fmt(Date.now() - quiz.t0)}</span>` : ''}
     <button type="button" class="ib" data-act="qskip">Skip</button>
