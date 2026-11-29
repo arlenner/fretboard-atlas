@@ -56,6 +56,9 @@ state.metro = Object.assign(clone(DEF.metro), state.metro || {});
 state.metro.gap = Object.assign(clone(DEF.metro.gap), state.metro.gap || {});
 state.metro.ladder = Object.assign(clone(DEF.metro.ladder), state.metro.ladder || {});
 state.quizCfg = Object.assign(clone(DEF.quizCfg), state.quizCfg || {});
+// the intervals the interval quizzes ask about, picked one by one (before, a Core or All switch; Core now has the 2 as well)
+{ const q = state.quizCfg, ok = Array.isArray(q.ivs) ? [...new Set(q.ivs.filter(n => Number.isInteger(n) && n >= 1 && n <= 11))].sort((a, b) => a - b) : [];
+  q.ivs = ok.length ? ok : q.pool === 'all' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] : [2, 3, 4, 5, 7, 9, 10, 11]; }
 state.quizBest = state.quizBest || {};
 // loops saved before the Triads / 7ths / Colorful switch: a 7ths choice stays 7ths (triads were the old default, so those get the new colorful default)
 if (state.backing && !state.backing.style && state.backing.sevenths) state.backing.style = 'sev';

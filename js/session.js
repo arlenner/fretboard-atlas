@@ -317,8 +317,9 @@ function renderPractice(){
     <div class="row">${quiz && quiz.mode !== 'session'
       ? '<button type="button" class="btn primary big-btn" data-act="qstop">End quiz</button>'
       : '<button type="button" class="btn primary big-btn" data-act="qstart">▶ Start quiz</button>'}</div>
-    ${fold('quiz', 'Adjust', `frets ${qc.range.replace('-', '–')} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${Object.keys(QUIZ_RANGES).map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
-      ${isIv ? `<div class="seg"><button type="button" data-act="qpool" data-v="core" aria-pressed="${qc.pool === 'core'}">Core intervals</button><button type="button" data-act="qpool" data-v="all" aria-pressed="${qc.pool === 'all'}">All intervals</button></div>` : ''}</div>
+    ${fold('quiz', 'Adjust', `frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${Object.keys(QUIZ_RANGES).map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
+      </div>
+    ${isIv ? `<div class="row"><span class="rl">Intervals</span>${POOL_ALL.map(iv => `<button type="button" class="chip tog${qc.ivs.includes(iv) ? ' sel' : ''}" data-act="qiv" data-v="${iv}" aria-pressed="${qc.ivs.includes(iv)}" title="${intervalName(iv)}">${ivLabel(iv)}</button>`).join('')}<button type="button" class="btn" data-act="qpool" data-v="core" title="${POOL_CORE.map(ivLabel).join(' ')}">Core</button><button type="button" class="btn" data-act="qpool" data-v="all">All</button></div>` : ''}
     <div class="row"><span class="rl">Length</span><div class="seg">${Object.entries(QUIZ_LENGTHS).map(([k, l]) => `<button type="button" data-act="qlen" data-v="${k}" aria-pressed="${qc.length === k}">${l.label}</button>`).join('')}</div></div>
     <div class="row"><span class="rl">Questions</span><div class="seg">
       <button type="button" data-act="qfocus" data-v="random" aria-pressed="${(qc.focus || 'random') === 'random'}">Random</button>
@@ -496,7 +497,9 @@ function handlePractice(act, b){
     case 'mclick': state.metro.clickMode = v; render(); return true;
     case 'qtype': state.quizCfg.type = v; render(); return true;
     case 'qrange': state.quizCfg.range = v; render(); return true;
-    case 'qpool': state.quizCfg.pool = v; render(); return true;
+    case 'qpool': state.quizCfg.pool = v; state.quizCfg.ivs = (v === 'all' ? POOL_ALL : POOL_CORE).slice(); render(); return true;
+    case 'qiv': { const q = state.quizCfg, n = +v, has = q.ivs.includes(n); if (has && q.ivs.length <= 1) return true;      // at least one to ask about
+      q.ivs = has ? q.ivs.filter(x => x !== n) : q.ivs.concat(n).sort((a, b) => a - b); render(); return true; }
     case 'qlen': state.quizCfg.length = v; render(); return true;
     case 'qstart': quizStart(); return true;
     case 'qstop': quizEnd(); return true;

@@ -149,7 +149,8 @@ function quizPlay(){
 }
 const QUIZ_RANGES = {'0-5':[0, 5], '0-12':[0, 12], '0-24':[0, 24]};
 const QUIZ_LENGTHS = {q10:{mode:'count', n:10, label:'10 questions'}, q20:{mode:'count', n:20, label:'20 questions'}, t60:{mode:'time', s:60, label:'60 seconds'}, t120:{mode:'time', s:120, label:'2 minutes'}};
-const POOL_CORE = [3, 4, 5, 7, 9, 10, 11], POOL_ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const POOL_CORE = [2, 3, 4, 5, 7, 9, 10, 11], POOL_ALL = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const quizIvs = () => { const v = (quiz && quiz.ivs) || state.quizCfg.ivs; return v && v.length ? v : POOL_CORE; };      // the intervals this quiz asks about
 let quiz = null;
 const qCells = () => {
   const [lo, hi] = QUIZ_RANGES[quiz.range], out = [];
@@ -161,14 +162,14 @@ const qIn = (s, f) => { const [lo, hi] = QUIZ_RANGES[quiz.range]; return f >= lo
 const ivLabel = iv => pl(INTERVALS[iv]);
 function quizStart(opts){
   const cfg = state.quizCfg, len = QUIZ_LENGTHS[cfg.length];
-  quiz = Object.assign({type:cfg.type, range:cfg.range, pool:cfg.pool, focus:cfg.focus || 'random', mode:len.mode, limit:len.n || 0, secs:len.s || 0,
+  quiz = Object.assign({type:cfg.type, range:cfg.range, pool:cfg.pool, ivs:(cfg.ivs || POOL_CORE).slice(), focus:cfg.focus || 'random', mode:len.mode, limit:len.n || 0, secs:len.s || 0,
     n:0, ok:0, bad:0, t0:Date.now(), endsAt:len.mode === 'time' ? Date.now() + len.s * 1000 : 0, q:null, flash:null, reveal:null, lock:false}, opts || {});
   if (quiz.mode === 'session') { quiz.limit = 0; quiz.endsAt = 0; }
   state.pinView = null; state.compare = null;
   quizNext(); requestWake(); render(); revealNeck();
 }
 function quizNext(){
-  const cells = qCells(), last = quiz.q, pool = quiz.pool === 'all' ? POOL_ALL : POOL_CORE;
+  const cells = qCells(), last = quiz.q, pool = quizIvs();
   quiz.reveal = null; quiz.lock = false; quiz.lastT = null;
   const tun = TUNINGS[state.tuning].midi;
   // "weak spots first": weight choices by how often you miss them (unseen things get a middling weight)
@@ -338,7 +339,7 @@ function quizStripHtml(){
     const st = quiz.reveal ? (ci === q.ci ? ' right' : ci === quiz.reveal.picked ? ' wrong' : '') : '';
     return `<button type="button" class="ib qa${st}" data-act="qans" data-v="${ci}">${label}</button>`;
   }).join('');
-  if (quiz.type === 'name-interval' || quiz.type === 'ear-interval') answers = (quiz.pool === 'all' ? POOL_ALL : POOL_CORE).map(iv => {
+  if (quiz.type === 'name-interval' || quiz.type === 'ear-interval') answers = quizIvs().map(iv => {
     const st = quiz.reveal ? (iv === q.iv ? ' right' : iv === quiz.reveal.picked ? ' wrong' : '') : '';
     return `<button type="button" class="ib qa${st}" data-act="qans" data-v="${iv}" title="${intervalName(iv)}">${ivLabel(iv)}</button>`;
   }).join('');
