@@ -1148,3 +1148,6 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 /* clip edges: grab one to trim */
 .tlbody .mbox, .tlbody .mclip{cursor:grab}
 .tbcrep{font-variant-numeric:tabular-nums; min-width:22px; text-align:center}
+/* an envelope's bend handles: one in the middle of each stretch */
+.envsvg rect.envh{fill:var(--surface); stroke:var(--accent); stroke-width:1.5; cursor:ns-resize; touch-action:none}
+.envsvg rect.envh.on{fill:var(--accent)}

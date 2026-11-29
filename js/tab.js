@@ -657,7 +657,7 @@ function tbFxHtml(T){
   const W = (Math.ceil(end / bt) + 1) * bt * PX, y = v => { const r = fxEnv === 'cut' ? Math.log(v / P[1]) / Math.log(P[2] / P[1]) : (v - P[1]) / (P[2] - P[1]); return H - 4 - r * (H - 8); };
   let grid = ''; for (let x = 0; x <= end + bt; x += TQ) grid += `<line x1="${x * PX}" y1="0" x2="${x * PX}" y2="${H}" class="${x % bt ? 'b' : 'bar'}"/>`;
   const need = {cut:'filter', drv:'drive', dly:'delay', rev:'reverb'}[fxEnv], live = !need || on.some(P => P.k === need);      // an envelope for an effect works on the first one of its kind
-  const line = E.length ? `<polyline points="${envPts(E, end + bt).map(q => `${q[0] * PX},${y(q[1])}`).join(' ')}"/>${E.map((q, k) => `<circle cx="${q[0] * PX}" cy="${y(q[1])}" r="6" data-k="${k}"${k === fxPt ? ' class="sel"' : ''}/>`).join('')}` : `<line x1="0" y1="${y(P[3])}" x2="${W}" y2="${y(P[3])}" class="flat"/>`;
+  const line = E.length ? `<polyline points="${envPts(E, end + bt, fxEnv === 'cut').map(q => `${q[0] * PX},${y(q[1])}`).join(' ')}"/>${envHandles(E, PX, y, fxEnv === 'cut')}${E.map((q, k) => `<circle cx="${q[0] * PX}" cy="${y(q[1])}" r="6" data-k="${k}"${k === fxPt ? ' class="sel"' : ''}/>`).join('')}` : `<line x1="0" y1="${y(P[3])}" x2="${W}" y2="${y(P[3])}" class="flat"/>`;
   const forW = `<span class="info forw">For <b>${esc(L.name)}</b>. Pick a track above to change another.</span>`;
   return fold('tbfx', 'Effects', `${esc(L.name)}${on.length ? ' · ' + on.map(fxName).join(', ') : ' · none'}`, forW + rows)
     + fold('tbenv', 'Envelopes', `${esc(L.name)}${L.env ? ' · ' + Object.keys(L.env).map(k => ENV_P[k][0]).join(', ') : ''}`, `${forW}
@@ -702,6 +702,32 @@ document.addEventListener('pointerdown', e => { const h = e.target.closest && e.
 document.addEventListener('pointermove', e => { const W = shSwipe; if (!W || e.pointerId !== W.pid) return; const dy = Math.max(0, e.clientY - W.y); W.sh.style.transform = dy ? `translateY(${dy}px)` : ''; W.dy = dy; });
 const shEnd = () => { const W = shSwipe; shSwipe = null; if (!W) return; if ((W.dy || 0) > 70) { handleTab('tbsheetx', {dataset:{}}); render(); } else W.sh.style.transform = ''; };
 document.addEventListener('pointerup', shEnd); document.addEventListener('pointercancel', shEnd);
+/* bending an envelope: each stretch between two points has a handle in its middle. Drag it up or down to bend the stretch
+   (it gets there early, or late); double tap it to straighten it. The bend is the first point's p[2], -0.95 to 0.95. */
+function envHandles(E, PX, yv, lg){
+  let s = ''; for (let k = 0; k < E.length - 1; k++) { const a = E[k], b = E[k + 1]; if (b[0] - a[0] < 12 || a[2] === 'h' || a[1] === b[1]) continue;
+    const tm = (a[0] + b[0]) / 2, x = tm * PX, yy = yv(envAt(E, tm, lg)); s += `<rect class="envh${typeof a[2] === 'number' ? ' on' : ''}" data-seg="${k}" x="${(x - 6).toFixed(1)}" y="${(yy - 6).toFixed(1)}" width="12" height="12" rx="2" transform="rotate(45 ${x.toFixed(1)} ${yy.toFixed(1)})"><title>Drag up or down to bend; double tap to straighten</title></rect>`; }
+  return s;
+}
+let envTen = null;
+document.addEventListener('pointerdown', e => {
+  const h = e.target.closest && e.target.closest('#envsvg rect.envh'); if (!h) return; e.preventDefault(); e.stopImmediatePropagation();      // (not a new point)
+  const T = tbTab(), L = fxLane(), E = L && L.env && L.env[fxEnv], k = +h.dataset.seg; if (!T || !E || !E[k] || !E[k + 1]) return;
+  tbUndo.push(JSON.stringify(T)); tbRedo = []; envTen = {k, y0:e.clientY, t0:typeof E[k][2] === 'number' ? E[k][2] : 0, up:E[k + 1][1] > E[k][1]};
+  try { h.ownerSVGElement.setPointerCapture(e.pointerId); } catch (x) {}
+}, true);
+document.addEventListener('pointermove', e => {
+  if (!envTen) return; const svg = document.getElementById('envsvg'), T = tbTab(), L = fxLane(); if (!svg || !T || !L || !L.env || !L.env[fxEnv]) return;
+  const dy = e.clientY - envTen.y0, t = Math.max(-0.95, Math.min(0.95, envTen.t0 + (envTen.up ? -dy : dy) / 40)), pts = L.env[fxEnv].map(q => q.slice()); if (!pts[envTen.k]) return;
+  if (Math.abs(t) < 0.03) pts[envTen.k].length = 2; else pts[envTen.k][2] = Math.round(t * 100) / 100;      // near the middle: a straight line again
+  fxStore(T, L.id, undefined, Object.assign({}, L.env, {[fxEnv]:pts})); envDraw(svg);
+});
+document.addEventListener('pointerup', () => { if (!envTen) return; envTen = null; storeTabs(); if (tbp.on && !tbp.rec) tbStart(0); render(); });
+document.addEventListener('dblclick', e => {
+  const h = e.target.closest && e.target.closest('#envsvg rect.envh'); if (!h) return; e.stopImmediatePropagation();
+  const T = tbTab(), L = fxLane(), k = +h.dataset.seg; if (!T || !L || !L.env || !L.env[fxEnv] || !L.env[fxEnv][k]) return;
+  tbEditTab(() => { const pts = L.env[fxEnv].map(q => q.slice()); pts[k].length = 2; fxStore(T, L.id, undefined, Object.assign({}, L.env, {[fxEnv]:pts})); }); render();
+}, true);
 let envDrag = null;
 function envPt(e, svg){ const r = svg.getBoundingClientRect(), PX = +svg.dataset.px, P = ENV_P[svg.dataset.env], H = 72, x = Math.max(0, e.clientX - r.left), yy = Math.max(4, Math.min(H - 4, e.clientY - r.top)), f = (H - 4 - yy) / (H - 8);
   const v = svg.dataset.env === 'cut' ? P[1] * Math.pow(P[2] / P[1], f) : P[1] + (P[2] - P[1]) * f;
@@ -732,9 +758,9 @@ document.addEventListener('dblclick', e => {
 function envDraw(svg){
   const T = tbTab(), L = fxLane(), E = (L.env || {})[fxEnv] || [], P = ENV_P[fxEnv], PX = +svg.dataset.px, H = 72, W = +svg.getAttribute('width');
   const y = v => { const r = fxEnv === 'cut' ? Math.log(v / P[1]) / Math.log(P[2] / P[1]) : (v - P[1]) / (P[2] - P[1]); return H - 4 - r * (H - 8); };
-  svg.querySelectorAll('polyline, circle, line.flat').forEach(x => x.remove());
+  svg.querySelectorAll('polyline, circle, line.flat, rect.envh').forEach(x => x.remove());
   if (!E.length) return; const ns = 'http://www.w3.org/2000/svg', pl = document.createElementNS(ns, 'polyline');
-  pl.setAttribute('points', envPts(E, W / PX).map(q => `${q[0] * PX},${y(q[1])}`).join(' ')); svg.appendChild(pl);
+  pl.setAttribute('points', envPts(E, W / PX, fxEnv === 'cut').map(q => `${q[0] * PX},${y(q[1])}`).join(' ')); svg.appendChild(pl); svg.insertAdjacentHTML('beforeend', envHandles(E, PX, y, fxEnv === 'cut'));
   E.forEach((q, k) => { const c = document.createElementNS(ns, 'circle'); c.setAttribute('cx', q[0] * PX); c.setAttribute('cy', y(q[1])); c.setAttribute('r', 6); c.dataset.k = k; svg.appendChild(c); });
 }
 /* ---- export: a WAV of the whole tab (rendered offline, faster than it plays: effects, envelopes, kits and audio takes
@@ -1685,18 +1711,20 @@ function fxClean(x){
 }
 function envClean(x){
   if (!x || typeof x !== 'object') return null; const o = {};
-  for (const k in ENV_P) { const pts = Array.isArray(x[k]) ? x[k].filter(p => Array.isArray(p) && num(p[0], 0, 1e9, -1) >= 0 && typeof p[1] === 'number' && p[1] >= ENV_P[k][1] && p[1] <= ENV_P[k][2]).map(p => ['s', 'f', 'w', 'h'].includes(p[2]) ? [p[0], p[1], p[2]] : [p[0], p[1]]).sort((a, b) => a[0] - b[0]).slice(0, 200) : []; if (pts.length) o[k] = pts; }
+  for (const k in ENV_P) { const pts = Array.isArray(x[k]) ? x[k].filter(p => Array.isArray(p) && num(p[0], 0, 1e9, -1) >= 0 && typeof p[1] === 'number' && p[1] >= ENV_P[k][1] && p[1] <= ENV_P[k][2]).map(p => ['s', 'f', 'w', 'h'].includes(p[2]) || (typeof p[2] === 'number' && p[2] !== 0 && Math.abs(p[2]) < 1) ? [p[0], p[1], typeof p[2] === 'number' ? Math.round(p[2] * 100) / 100 : p[2]] : [p[0], p[1]]).sort((a, b) => a[0] - b[0]).slice(0, 200) : []; if (pts.length) o[k] = pts; }
   return Object.keys(o).length ? o : null;
 }
 /* an envelope's value at a tick: flat before the first point and after the last, a straight line between */
 /* how an envelope goes from a point to the next: a line, smooth (an S), fast then slow, slow then fast, or held until the next */
 const ENV_CV = {'':'Line', s:'Smooth', f:'Fast', w:'Slow', h:'Hold'};
-function envShape(c, x){ return c === 's' ? (1 - Math.cos(Math.PI * x)) / 2 : c === 'f' ? 1 - (1 - x) * (1 - x) : c === 'w' ? x * x : c === 'h' ? (x >= 1 ? 1 : 0) : x; }
-/* the envelope as a line to draw: each curve in small steps */
-function envPts(E, end){ const out = [[0, E[0][1]]]; E.forEach((q, k) => { const nx = E[k + 1]; out.push([q[0], q[1]]); if (nx && q[2]) for (let i = 1; i < 12; i++) { const tk = q[0] + (nx[0] - q[0]) * i / 12; out.push([tk, envAt(E, tk)]); } }); out.push([end, E[E.length - 1][1]]); return out; }
-function envAt(pts, tick){
+function envShape(c, x){ if (typeof c === 'number') return c > 0 ? 1 - Math.pow(1 - x, 1 + 6 * c) : Math.pow(x, 1 - 6 * c);      // a bend: early (> 0) or late (< 0)
+  return c === 's' ? (1 - Math.cos(Math.PI * x)) / 2 : c === 'f' ? 1 - (1 - x) * (1 - x) : c === 'w' ? x * x : c === 'h' ? (x >= 1 ? 1 : 0) : x; }
+/* the envelope as a line to draw: each curve in small steps (lg: on a log scale, as the filter's cutoff is) */
+function envPts(E, end, lg){ const out = [[0, E[0][1]]]; E.forEach((q, k) => { const nx = E[k + 1]; out.push([q[0], q[1]]); if (nx && q[2]) for (let i = 1; i < 16; i++) { const tk = q[0] + (nx[0] - q[0]) * i / 16; out.push([tk, envAt(E, tk, lg)]); } }); out.push([end, E[E.length - 1][1]]); return out; }
+function envAt(pts, tick, lg){
   if (!pts || !pts.length) return null; if (tick <= pts[0][0]) return pts[0][1];
-  for (let k = 1; k < pts.length; k++) if (tick <= pts[k][0]) { const [t0, v0, c] = pts[k - 1], [t1, v1] = pts[k]; return t1 === t0 ? v1 : v0 + (v1 - v0) * envShape(c, (tick - t0) / (t1 - t0)); }
+  for (let k = 1; k < pts.length; k++) if (tick <= pts[k][0]) { const [t0, v0, c] = pts[k - 1], [t1, v1] = pts[k]; if (t1 === t0) return v1; const s = envShape(c, (tick - t0) / (t1 - t0));
+    return lg && v0 > 0 && v1 > 0 ? v0 * Math.pow(v1 / v0, s) : v0 + (v1 - v0) * s; }      // the cutoff moves in octaves (as it's drawn, and as a straight line plays)
   return pts[pts.length - 1][1];
 }
 /* a room, made on the spot: noise dying away over `size` seconds, a little different left and right */
@@ -1751,10 +1779,11 @@ function tbEngine(a, M, S){
     for (const k in E) {
       const P = prm[k], pts = E[k]; if (!P || !pts.length) continue;
       const map = v => k === 'drv' ? 1 + v * 12 : v, t0 = at(tk0);
-      try { P.cancelScheduledValues(t0); P.setValueAtTime(map(envAt(pts, tk0)), t0);
+      const lg = k === 'cut';      // the cutoff: in octaves
+      try { P.cancelScheduledValues(t0); P.setValueAtTime(map(envAt(pts, tk0, lg)), t0);
         for (let j = 1; j < pts.length; j++) { const a0 = Math.max(pts[j - 1][0], tk0), a1 = Math.min(pts[j][0], tk1), c = pts[j - 1][2] || ''; if (a1 <= a0) continue;
           if (!c && a1 === pts[j][0]) { if (k === 'cut') P.exponentialRampToValueAtTime(Math.max(20, pts[j][1]), at(a1)); else P.linearRampToValueAtTime(map(pts[j][1]), at(a1)); continue; }
-          const n = 24, arr = new Float32Array(n + 1); for (let i = 0; i <= n; i++) arr[i] = map(envAt(pts, a0 + (a1 - a0) * i / n)); P.setValueCurveAtTime(arr, at(a0) + 1e-4, at(a1) - at(a0) - 1e-4); } } catch (e) {}
+          const n = 24, arr = new Float32Array(n + 1); for (let i = 0; i <= n; i++) arr[i] = map(envAt(pts, a0 + (a1 - a0) * i / n, lg)); P.setValueCurveAtTime(arr, at(a0) + 1e-4, at(a1) - at(a0) - 1e-4); } } catch (e) {}
     }
   };
   /* an audio track: each clip (each of its repeats) from where the tab starts, faded in and out as it's set; returns the tick its last clip ends.
