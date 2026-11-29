@@ -585,7 +585,9 @@ body.pv-done .neck-wrap{display:none !important}
 .prscroll{overflow-x:auto; overscroll-behavior-x:contain; flex:1 1 auto}
 .prruler{position:relative; height:16px; border-bottom:1px solid var(--line); cursor:pointer}
 .prruler span{position:absolute; top:1px; font-size:10px; color:var(--muted)}
-.prsvg{display:block; touch-action:none}
+.prsvg{display:block; touch-action:pan-x pan-y}      /* a finger scrolls it; the picked note and its grip take the finger */
+.prsvg .pn.sel, .prsvg .prgrip{touch-action:none}
+.prsvg .prgrip{fill:var(--accent); opacity:.85; cursor:ew-resize}
 .prsvg .kw{fill:var(--surface)} .prsvg .kb{fill:var(--surface-2)} .prsvg .kc{fill:color-mix(in srgb, var(--accent) 6%, var(--surface))}
 .prsvg line{stroke:color-mix(in srgb, var(--line) 50%, transparent); stroke-width:1}
 .prsvg line.b{stroke:var(--line)} .prsvg line.bar{stroke:color-mix(in srgb, var(--ink) 35%, var(--line))}
@@ -647,7 +649,7 @@ body.arrboth .tbtrsel{display:none}
 .tlgrip{cursor:grab; touch-action:none; padding:4px 3px; color:var(--muted); font-size:16px; user-select:none}
 .tlname{flex:1 1 auto; min-width:0; text-align:left; background:none; border:0; padding:2px 0; color:var(--ink); font:inherit; font-size:12px; font-weight:650; cursor:pointer; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .tlname small{display:block; font-size:10px; font-weight:500; color:var(--muted)}
-.tlbody{flex:none; position:relative; touch-action:pan-y; cursor:grab}
+.tlbody{flex:none; position:relative; touch-action:pan-x pan-y; cursor:grab}      /* a finger scrolls the timeline; the picked clip takes it */
 .tlbody svg{display:block}
 .tlbody .mnote{fill:var(--accent)}
 .tlbody .mnote.g{opacity:.45}
@@ -1151,3 +1153,8 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 /* an envelope's bend handles: one in the middle of each stretch */
 .envsvg rect.envh{fill:var(--surface); stroke:var(--accent); stroke-width:1.5; cursor:ns-resize; touch-action:none}
 .envsvg rect.envh.on{fill:var(--accent)}
+/* the picked clip takes a finger (others let it scroll); its grips trim it */
+.tlbody [data-tlclip].sel{touch-action:none}
+.tlbody .mgrip{fill:var(--accent); opacity:.75; touch-action:none; cursor:ew-resize}
+.tlzoom{gap:2px; justify-content:flex-end}
+.tlzoom .info{font-size:10px; margin-right:2px}

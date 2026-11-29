@@ -1146,7 +1146,7 @@ function seqPaint(tick){
 }
 /* ---- the tracklist: every track as a strip on one bar timeline. Drag a strip sideways to move the track in time (by bars),
    drag its ≡ to put it higher or lower, tap to pick it, double tap or hold to open it. ---- */
-const TL_PX = 0.6;      // pixels a tick: 14.4 a beat
+let TL_PX = 0.6 * (state.tlZoom || 1);      // pixels a tick: 14.4 a beat (zoomed: state.tlZoom)
 const tbOff = (T, L) => L.id ? ((T.tracks || []).find(x => x.id === L.id) || {}).at || 0 : T.gat || 0;
 function tbOrder(T, lanes){ const o = Array.isArray(T.order) ? T.order : []; if (!o.length) return lanes; const ix = id => { const i = o.indexOf(id); return i < 0 ? 1e6 + id : i; }; return lanes.slice().sort((a, b) => a.id === 0 ? -1 : b.id === 0 ? 1 : ix(a.id) - ix(b.id)); }
 function tbLaneEnd(T, L){
@@ -1162,19 +1162,21 @@ function tbClipSegs(kind, clips){
     return {c, at:s, cols, end:Math.min(nx, Math.max(t, s + TQ))}; });
 }
 /* a small picture of a track: each clip (a box, its notes, hits or waveform in it) */
+/* the picked clip's grips, to trim it by a finger: its end (an audio clip: its start too) */
+const tlGrips = (x, w, H, both) => `<rect class="mgrip" data-edge="r" x="${(x + w - 8).toFixed(1)}" y="2" width="16" height="${H - 4}" rx="4"/>${both ? `<rect class="mgrip" data-edge="l" x="${(x - 8).toFixed(1)}" y="2" width="16" height="${H - 4}" rx="4"/>` : ''}`;
 function tbMini(T, L, W, H){
   const X = t => (t * TL_PX).toFixed(1), sel = (tbTrack(T) || {id:0}).id === L.id ? (L.kind === 'audio' ? tba.clip : (tbClipCur(T, L.id) || {}).id) : null; let s = '';
   if (L.kind === 'audio') (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudC[c.take], d = (tbClipDur(c) || 4 * 60 / T.bpm) * tbRepOfC(c), w = d / (60 / T.bpm / TQ) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
     if (A && A.peaks) { let p = ''; const N = A.peaks.length, cols = Math.max(2, Math.floor(w / 3)); for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor((c.off / A.buf.duration + d / A.buf.duration * x / cols) * N))] * (H / 2 - 5); p += `M${(c.at * TL_PX + x * 3).toFixed(1)} ${H / 2 - v}V${H / 2 + v}`; } g += `<path d="${p}" class="mwave"/>`; }
     else if (!A) tbAudLoad(c.take);
-    s += `<g data-tlclip="${c.id}">${g}</g>`; });
+    s += `<g data-tlclip="${c.id}"${c.id === sel ? ' class="sel"' : ''}>${g}${c.id === sel ? tlGrips(c.at * TL_PX, w, H, true) : ''}</g>`; });
   else { const many = (L.clips || []).length > 1;
     tbClipSegs(L.kind, L.clips).forEach(({c, at, cols, notes, end}) => {
       let g = many || c.id === sel ? `<rect x="${X(at)}" y="1" width="${Math.max(4, (end - at) * TL_PX - 1).toFixed(1)}" height="${H - 2}" rx="4" class="mbox${c.id === sel && many ? ' sel' : ''}"/>` : '';      // one clip on its own: no box, as before
       if (L.kind === 'keys') { if (notes.length) { const lo = Math.min(...notes.map(n => n[2])), hi = Math.max(...notes.map(n => n[2])) + 1, rh = (H - 6) / Math.max(12, hi - lo); notes.forEach(n => { g += `<rect x="${X(at + n[0])}" y="${(3 + (hi - 1 - n[2]) * rh).toFixed(1)}" width="${Math.max(2, n[1] * TL_PX - 1).toFixed(1)}" height="${Math.max(2, rh - 0.5).toFixed(1)}" class="mnote"/>`; }); } }
       else { const st = tbStarts({cols}), dr = L.kind === 'drums', rows = dr ? 9 : tunOf(L).length, rh = (H - 6) / rows;
         cols.forEach((col, k) => col.n.forEach(q => { const r = dr ? DROWS.indexOf(q.s) : rows - 1 - q.s; g += `<rect x="${X(at + st[k])}" y="${(3 + r * rh).toFixed(1)}" width="${Math.max(2, col.d * TL_PX - 1).toFixed(1)}" height="${Math.max(2, rh - 1).toFixed(1)}" class="mnote${q.t === 'g' ? ' g' : ''}"/>`; })); }
-      s += `<g data-tlclip="${c.id}">${g}</g>`; }); }
+      s += `<g data-tlclip="${c.id}"${c.id === sel ? ' class="sel"' : ''}>${g}${c.id === sel ? tlGrips(at * TL_PX, (end - at) * TL_PX, H, false) : ''}</g>`; }); }
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
 }
 function tbListHtml(T){
@@ -1185,19 +1187,21 @@ function tbListHtml(T){
       <div class="tlhead"><span class="tlgrip" data-tlgrip="${L.id}" aria-label="Drag to move ${esc(L.name)} up or down" title="Drag up or down">≡</span><button type="button" class="tlname" data-act="tbtlopen" data-v="${L.id}" title="Open ${esc(L.name)}">${esc(L.name)}<small>${L.kind === 'drums' ? ((L.clips || []).some(c => c.seq) ? 'steps' : 'drums') : L.kind === 'audio' ? 'audio' : L.kind === 'wam' ? esc(L.plug || 'instrument') : L.kind === 'keys' ? (L.url ? esc(L.plug || 'plugin') : 'keys') : 'guitar'}</small></button>
         ${arrHead(T, L)}</div>
       <div class="tlbody" data-tlbody="${L.id}" style="width:${W}px">${regBand(T, "tlregl")}${tbMini(T, L, W, H)}</div></div>`;
-  return `<div class="tlist" id="tlist"><div class="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead"></div><div class="tlbars" style="width:${W}px" title="Drag across the bars to mark a region (loop it with ↻, or punch into it); tap it to take it away">${ruler}${regBand(T, "tlreg")}<b class="tlph" id="tlph" hidden></b></div></div>${lanes.map(row).join('')}</div></div></div>
+  return `<div class="tlist" id="tlist"><div class="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead tlzoom"><span class="info">Zoom</span><button type="button" class="ib" data-act="tbtlzoom" data-v="-1" aria-label="Zoom out">−</button><button type="button" class="ib" data-act="tbtlzoom" data-v="1" aria-label="Zoom in">+</button></div><div class="tlbars" style="width:${W}px" title="Drag across the bars to mark a region (loop it with ↻, or punch into it); tap it to take it away">${ruler}${regBand(T, "tlreg")}<b class="tlph" id="tlph" hidden></b></div></div>${lanes.map(row).join('')}</div></div></div>
     <span class="hint tip">Drag a track’s strip sideways to move it in time, a bar at a time; drag its ≡ to put it higher or lower. Tap a name to pick that track, double tap a strip (or hold it) to open it.</span>`;
 }
 /* dragging in the tracklist: a clip along (a bar at a time), the strip between clips moves the whole track, ≡ up or
    down. A tap on a clip picks it (the one the editor writes); hold it, or double tap, to open it. */
-let tlDrag = null;
+let tlDrag = null, tlTap = null, tlTap0 = null;      // (tlTap: a finger down, not yet a tap or a scroll; tlTap0: the last tap, for a double tap)
 const tbClipList = (X, id) => id ? ((X.tracks || []).find(x => x.id === id) || {}).clips || [] : (X.gclips || []);
 function tbClipPick(id, clip){ const T = tbTab(); if (!T) return; const L = id ? (T.tracks || []).find(x => x.id === id) : null; if (L && L.kind === 'audio') tba.clip = clip; else tbClipSel[T.id + ':' + id] = clip; }
 document.addEventListener('pointerdown', e => {
   const grip = e.target.closest && e.target.closest('[data-tlgrip]'), body = !grip && e.target.closest && e.target.closest('[data-tlbody]'); if (!grip && !body) return;
   const id = +(grip ? grip.dataset.tlgrip : body.dataset.tlbody), lane = e.target.closest('.tlane'), cg = body && e.target.closest('[data-tlclip]'), clip = cg ? +cg.dataset.tlclip : null;
-  const bx = cg && (cg.querySelector('.mbox, .mclip') || cg).getBoundingClientRect(), au = !!(lane && lane.querySelector('.mclip')), edge = bx && bx.width > 20 ? (e.clientX > bx.right - 8 ? 'r' : au && e.clientX < bx.left + 8 ? 'l' : null) : null;      // by its edge: trim it
-  tlDrag = {id, clip, cg, edge, kind:grip ? 'v' : 'h', x0:e.clientX, y0:e.clientY, lane, moved:false, hold:setTimeout(() => { if (tlDrag && !tlDrag.moved) { const d = tlDrag; tlDrag = null; if (d.clip != null) tbClipPick(d.id, d.clip); tbTlOpen(d.id); } }, 550)};
+  const touch = e.pointerType === 'touch' || e.pointerType === 'pen', eg = body && e.target.closest('.mgrip');
+  if (touch && body && !eg && !(cg && cg.classList.contains('sel'))) { tlTap = {id, clip, x:e.clientX, y:e.clientY, pid:e.pointerId, hold:setTimeout(() => { if (tlTap) { const t = tlTap; tlTap = null; if (t.clip != null) tbClipPick(t.id, t.clip); tbTlOpen(t.id); } }, 550)}; return; }      // a finger: a tap picks a clip, a drag scrolls (only the picked clip moves)
+  const bx = cg && (cg.querySelector('.mbox, .mclip') || cg).getBoundingClientRect(), au = !!(lane && lane.querySelector('.mclip')), edge = eg ? eg.dataset.edge : touch ? null : bx && bx.width > 20 ? (e.clientX > bx.right - 8 ? 'r' : au && e.clientX < bx.left + 8 ? 'l' : null) : null;      // by its edge: trim it
+  tlDrag = {id, clip, cg, edge, touch, kind:grip ? 'v' : 'h', x0:e.clientX, y0:e.clientY, lane, moved:false, hold:setTimeout(() => { if (tlDrag && !tlDrag.moved) { const d = tlDrag; tlDrag = null; if (d.clip != null) tbClipPick(d.id, d.clip); tbTlOpen(d.id); } }, 550)};
   try { (grip || body).setPointerCapture(e.pointerId); } catch (x) {}
   if (grip) e.preventDefault();
 });
@@ -1213,7 +1217,7 @@ document.addEventListener('pointermove', e => {
 document.addEventListener('pointerup', () => {
   if (!tlDrag) return; const d = tlDrag; tlDrag = null; clearTimeout(d.hold);
   const T = tbTab(); if (!T) return;
-  if (!d.moved) { if (d.kind === 'h' && d.clip != null) { tbClipPick(d.id, d.clip); render(); } return; }      // a tap on a clip: it's the one written
+  if (!d.moved) { if (d.kind === 'h' && d.clip != null) { const now = Date.now(), dbl = d.touch && tlTap0 && tlTap0.clip === d.clip && tlTap0.id === d.id && now - tlTap0.at < 450; tlTap0 = {id:d.id, clip:d.clip, at:now}; tbClipPick(d.id, d.clip); if (dbl) tbTlOpen(d.id); else render(); } return; }      // a tap on a clip: it's the one written
   if (d.kind === 'h' && d.edge) { if (d.dtk) clipTrim(T, d.id, d.clip, d.edge, d.dtk); tbClipPick(d.id, d.clip); if (tbp.on && !tbp.rec) tbStart(0); render(); return; }      // trimmed
   if (d.kind === 'h' && d.bars) { const bt = T.beats * TQ, dt = d.bars * bt;
     tbEditTab(X => { const tr = d.id ? (X.tracks || []).find(x => x.id === d.id) : null, audio = tr && tr.kind === 'audio';
@@ -1224,6 +1228,12 @@ document.addEventListener('pointerup', () => {
   if (tbp.on && !tbp.rec) tbStart(0); render();
 });
 document.addEventListener('dblclick', e => { const b = e.target.closest && e.target.closest('[data-tlbody]'); if (!b) return; const cg = e.target.closest('[data-tlclip]'); if (cg) tbClipPick(+b.dataset.tlbody, +cg.dataset.tlclip); tbTlOpen(+b.dataset.tlbody); });
+/* a finger on the tracklist: moved, it's a scroll; let go where it was, a tap (it picks the clip); two taps on one clip open it */
+document.addEventListener('pointermove', e => { const t = tlTap; if (t && e.pointerId === t.pid && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) { clearTimeout(t.hold); tlTap = null; } });
+document.addEventListener('pointerup', e => { const t = tlTap; if (!t || e.pointerId !== t.pid) return; tlTap = null; clearTimeout(t.hold);
+  const now = Date.now(), dbl = t.clip != null && tlTap0 && tlTap0.clip === t.clip && tlTap0.id === t.id && now - tlTap0.at < 450; tlTap0 = {id:t.id, clip:t.clip, at:now};
+  if (t.clip != null) tbClipPick(t.id, t.clip); if (dbl) tbTlOpen(t.id); else render(); });
+document.addEventListener('pointercancel', () => { if (tlTap) { clearTimeout(tlTap.hold); tlTap = null; } if (tlDrag) { clearTimeout(tlDrag.hold); tlDrag = null; render(); } });      // the page scrolled
 function tbTlOpen(id){ state.tabView = 'edit'; tbGoTrack(id); render(); }
 const tbViewSeg = () => arrBoth() ? `` : `<div class="seg" aria-label="View"><button type="button" data-act="tbview" data-v="list" aria-pressed="${state.tabView === 'list'}" title="Every track on one timeline">▦ Tracks</button><button type="button" data-act="tbview" data-v="edit" aria-pressed="${state.tabView !== 'list'}" title="The track being written">✎ Edit</button></div>`;
 function tbListPage(TT, list){
@@ -1284,9 +1294,12 @@ function keysBoardHtml(tr){
   const bk = []; whites.forEach((p, i) => { if (p + 1 <= KEYS_HI && isBlack(p + 1)) bk.push(`<button type="button" class="pk b${on.has(p + 1) ? ' on' : ''}" data-pk="${p + 1}" style="left:${((i + 0.68) * W).toFixed(3)}%;width:${(W * 0.64).toFixed(3)}%" aria-label="${pName(p + 1)}"></button>`); });
   return `<div class="pkeys" id="pkeys"><div class="pkin">${wk}${bk.join('')}</div></div>`;
 }
-/* the piano roll: 2 octaves at a time (▲ ▼ move them), time left to right */
+/* the piano roll: 2 octaves at a time (▲ ▼ move them), time left to right; zoomed in and out (state.keysZoom), its rows taller on a touch screen */
+const prPX = () => 1.25 * (state.keysZoom || 1), prRH = () => matchMedia("(pointer: coarse)").matches ? 22 : 15;
+/* the picked note's end, to drag it longer or shorter: big enough for a finger */
+const prGrip = (tr, lo, hi, PX, RH) => { const n = kst.sel >= 0 && (tr.notes || [])[kst.sel]; if (!n || n[2] < lo || n[2] >= hi) return ''; const x = (n[0] + n[1]) * PX; return `<rect class="prgrip" data-k="${kst.sel}" x="${(x - 9).toFixed(1)}" y="${(hi - 1 - n[2]) * RH}" width="18" height="${RH}" rx="4"><title>Drag to make it longer or shorter</title></rect>`; };
 function keysRollHtml(T){
-  const tr = T.track, TT = tbTab(), bt = TT.beats * TQ, PX = 1.25, RH = 15, lo = kst.lo, hi = lo + 24, H = (hi - lo) * RH;
+  const tr = T.track, TT = tbTab(), bt = TT.beats * TQ, PX = prPX(), RH = prRH(), lo = kst.lo, hi = lo + 24, H = (hi - lo) * RH;
   const end = Math.max(4 * bt, keysEnd(tr) + bt, kst.at + bt), W = Math.round((Math.ceil(end / bt) + 1) * bt * PX), g = state.keysGrid || 6;
   let rows = ''; for (let p = lo; p < hi; p++) { const y = (hi - 1 - p) * RH; rows += `<rect x="0" y="${y}" width="${W}" height="${RH}" class="${isBlack(p) ? 'kb' : 'kw'}${p % 12 === 0 ? ' kc' : ''}"/>`; }
   let lines = ''; for (let x = 0; x <= W / PX; x += g) lines += `<line x1="${x * PX}" y1="0" x2="${x * PX}" y2="${H}" class="${x % bt ? x % TQ ? 'g' : 'b' : 'bar'}"/>`;
@@ -1296,7 +1309,7 @@ function keysRollHtml(T){
   let ruler = ''; for (let b = 0; b * bt * PX < W; b++) ruler += `<span style="left:${b * bt * PX + 3}px">${b + 1}</span>`;
   return `<div class="proll"><div class="prside"><button type="button" class="ib" data-act="tbkoct" data-v="12" aria-label="An octave up"${hi > 120 ? ' disabled' : ''}>▲${above ? `<small>${above}</small>` : ''}</button><div class="prlab" style="height:${H}px">${labels}</div><button type="button" class="ib" data-act="tbkoct" data-v="-12" aria-label="An octave down"${lo < 12 ? ' disabled' : ''}>▼${below ? `<small>${below}</small>` : ''}</button></div>
     <div class="prscroll" id="prscroll"><div class="prruler" style="width:${W}px" data-kruler="1">${ruler}<b class="tba-cur" style="left:${kst.at * PX}px"></b></div>
-    <svg class="prsvg" id="prsvg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-px="${PX}" data-rh="${RH}" role="img" aria-label="Piano roll: tap to put a note in, drag one to move it, drag its end to make it longer, double tap to take it out">${rows}${lines}${notes}<line x1="${kst.at * PX}" y1="0" x2="${kst.at * PX}" y2="${H}" class="cur"/><line id="prph" x1="0" y1="0" x2="0" y2="${H}" class="ph" visibility="hidden"/></svg></div></div>`;
+    <svg class="prsvg" id="prsvg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-px="${PX}" data-rh="${RH}" role="img" aria-label="Piano roll: tap to put a note in, drag one to move it, drag its end to make it longer, double tap to take it out">${rows}${lines}${notes}${prGrip(tr, lo, hi, PX, RH)}<line x1="${kst.at * PX}" y1="0" x2="${kst.at * PX}" y2="${H}" class="cur"/><line id="prph" x1="0" y1="0" x2="0" y2="${H}" class="ph" visibility="hidden"/></svg></div></div>`;
 }
 function tbKeysHtml(T){
   const tr = T.track, TT = tbTab(), n = kst.sel >= 0 && (tr.notes || [])[kst.sel], bt = TT.beats * TQ, len = state.keysLen || 24, g = state.keysGrid || 6;
@@ -1305,7 +1318,7 @@ function tbKeysHtml(T){
       <span class="info">Bar ${Math.floor(kst.at / bt) + 1}, beat ${((kst.at % bt) / TQ + 1).toFixed(kst.at % TQ ? 2 : 0).replace(/\.?0+$/, '')}</span>
       <button type="button" class="ib" data-act="tbundo" aria-label="Undo"${tbUndo.length ? '' : ' disabled'}>↶</button><button type="button" class="ib" data-act="tbredo" aria-label="Redo"${tbRedo.length ? '' : ' disabled'}>↷</button></div>
     <div class="row nw"><span class="rl">Length</span><div class="seg" aria-label="A new note’s length">${TBASE.slice(0, 5).map(([b, t]) => `<button type="button" data-act="tbklen" data-v="${b}" aria-pressed="${len === b}">${t}</button>`).join('')}<button type="button" data-act="tbklen" data-v="8" aria-pressed="${len === 8}" title="8th triplet">⅛³</button></div></div>
-    <div class="row nw"><span class="rl">Grid</span><div class="seg" aria-label="What notes snap to">${[[24, '1/4'], [12, '1/8'], [6, '1/16'], [8, '1/8³'], [3, '1/32']].map(([v, t]) => `<button type="button" data-act="tbkgrid" data-v="${v}" aria-pressed="${g === v}">${t}</button>`).join('')}</div>
+    <div class="row nw"><span class="rl">Grid</span><div class="seg" aria-label="What notes snap to">${[[24, '1/4'], [12, '1/8'], [6, '1/16'], [8, '1/8³'], [3, '1/32']].map(([v, t]) => `<button type="button" data-act="tbkgrid" data-v="${v}" aria-pressed="${g === v}">${t}</button>`).join('')}</div><span class="rl">Zoom</span><button type="button" class="ib" data-act="tbkzoom" data-v="-1" aria-label="Zoom out"${(state.keysZoom || 1) <= 0.5 ? " disabled" : ""}>−</button><button type="button" class="ib" data-act="tbkzoom" data-v="1" aria-label="Zoom in"${(state.keysZoom || 1) >= 4 ? " disabled" : ""}>+</button>
       <button type="button" class="chip tog${state.keysStep ? ' sel' : ''}" data-act="tbkstep" aria-pressed="${!!state.keysStep}" title="After a note from the keyboard, move the cursor on by its length (off: stack a chord)">Move on</button></div>
     ${n ? `<div class="row nw tbclipsel"><b>${pName(n[2])}</b><span class="cl">How hard</span><div class="seg">${[[50, 'Soft'], [90, 'Medium'], [120, 'Hard']].map(([v, t]) => `<button type="button" data-act="tbkvel" data-v="${v}" aria-pressed="${Math.abs(n[3] - v) < 15}">${t}</button>`).join('')}</div><button type="button" class="btn" data-act="tbkdel">✕ Note</button></div>` : ''}
     <div class="row nw"><span class="rl">Sound</span><div class="seg wrapseg" aria-label="Its sound">${Object.entries(KEYS_SND).map(([k, t]) => `<button type="button" data-act="tbksnd" data-v="${k}" aria-pressed="${!tr.url && (tr.snd || 'piano') === k}">${t}</button>`).join('')}<button type="button" data-act="tbksnd" data-v="plug" aria-pressed="${!!tr.url}">Plugin…</button></div></div>
@@ -1326,33 +1339,47 @@ function keysPut(p){
 }
 /* the roll, by hand: tap, drag, stretch, double tap */
 function keysPt(e, svg){ const r = svg.getBoundingClientRect(), PX = +svg.dataset.px, RH = +svg.dataset.rh, hi = +svg.dataset.hi, x = e.clientX - r.left, y = e.clientY - r.top; return {tick:Math.max(0, x / PX), p:hi - 1 - Math.floor(y / RH), x}; }
+/* the roll by hand. A mouse: press to put a note in (or pick one up), drag to move it, drag its end to size it.
+   A finger: a drag scrolls the roll; a tap picks a note (or puts one in); the picked note drags, and its grip sizes it. */
 document.addEventListener('pointerdown', e => {
-  const svg = e.target.closest && e.target.closest('#prsvg'); if (!svg) return; const T = tbDoc(); if (!T || T.kind !== 'keys') return; e.preventDefault();
+  const svg = e.target.closest && e.target.closest('#prsvg'); if (!svg) return; const T = tbDoc(); if (!T || T.kind !== 'keys') return;
   const tr = T.track, ns = tr.notes = tr.notes || [], g = state.keysGrid || 6, pt = keysPt(e, svg), PX = +svg.dataset.px, snap = x => Math.round(x / g) * g;
-  tbUndo.push(JSON.stringify(tbTab())); tbRedo = [];
-  let k = e.target.tagName === 'rect' && e.target.classList.contains('pn') ? +e.target.dataset.k : -1, mode = 'move';
-  if (k >= 0) { const n = ns[k]; if (pt.x > (n[0] + n[1]) * PX - 7) mode = 'size'; kst.sel = k; }
+  const touch = e.pointerType === 'touch' || e.pointerType === 'pen', grip = e.target.classList.contains('prgrip'), onNote = e.target.classList.contains('pn'), k0 = grip || onNote ? +e.target.dataset.k : -1;
+  if (touch && !grip && (k0 < 0 || k0 !== kst.sel)) { kst.tap = {x:e.clientX, y:e.clientY, k:k0, pt, id:e.pointerId}; return; }      // decided when it's let go: a tap, or a scroll
+  e.preventDefault(); tbUndo.push(JSON.stringify(tbTab())); tbRedo = [];
+  let k = k0, mode = grip ? 'size' : 'move';
+  if (k >= 0) { const n = ns[k]; if (!grip && !touch && pt.x > (n[0] + n[1]) * PX - 7) mode = 'size'; kst.sel = k; }
   else { const t0 = Math.floor(pt.tick / g) * g, nn = [t0, state.keysLen || 24, pt.p, 100]; ns.push(nn); ns.sort((x, y) => x[0] - y[0] || x[2] - y[2]); k = ns.indexOf(nn); kst.sel = k; keysPlayNow(tr, pt.p, 100); mode = 'new'; }
   const n = ns[k]; kst.drag = {k, mode, t0:n[0], p0:n[2], d0:n[1], x0:pt.tick, y0:pt.p, moved:false, note:n, snap};
-  try { svg.setPointerCapture(e.pointerId); } catch (x) {} storeTabs(); render();
+  try { svg.setPointerCapture(e.pointerId); } catch (x) {} storeTabs(); if (!touch) render();      // (a finger's drag keeps the roll as it is until it's let go)
 });
 document.addEventListener('pointermove', e => {
   const d = kst.drag; if (!d) return; const svg = document.getElementById('prsvg'); if (!svg) return; const pt = keysPt(e, svg), n = d.note;
   if (d.mode === 'size') n[1] = Math.max(state.keysGrid || 6, d.snap(d.d0 + pt.tick - d.x0));
   else { const t = Math.max(0, d.snap(d.t0 + pt.tick - d.x0)), p = Math.max(0, Math.min(127, d.p0 + pt.p - d.y0)); if (t !== n[0] || p !== n[2]) { d.moved = true; n[0] = t; if (p !== n[2]) { n[2] = p; keysPlayNow(tbDoc().track, p, 80); } } }
-  const r = svg.querySelector(`.pn[data-k="${d.k}"]`), PX = +svg.dataset.px, RH = +svg.dataset.rh, hi = +svg.dataset.hi;
+  const r = svg.querySelector(`.pn[data-k="${d.k}"]`), gr = svg.querySelector('.prgrip'), PX = +svg.dataset.px, RH = +svg.dataset.rh, hi = +svg.dataset.hi;
   if (r) { r.setAttribute('x', n[0] * PX + 0.5); r.setAttribute('y', (hi - 1 - n[2]) * RH + 1); r.setAttribute('width', Math.max(3, n[1] * PX - 1)); }
+  if (gr) { gr.setAttribute('x', ((n[0] + n[1]) * PX - 9).toFixed(1)); gr.setAttribute('y', (hi - 1 - n[2]) * RH); }
 });
+/* a finger let go without moving: pick the note it was on, or put a note in there */
+function prTap(t){
+  const T = tbDoc(); if (!T || T.kind !== 'keys') return; const tr = T.track, ns = tr.notes = tr.notes || [], g = state.keysGrid || 6;
+  if (t.k >= 0 && ns[t.k]) { kst.sel = t.k; keysPlayNow(tr, ns[t.k][2], ns[t.k][3]); render(); return; }
+  const nn = [Math.floor(t.pt.tick / g) * g, state.keysLen || 24, t.pt.p, 100];
+  tbEditTab(() => { ns.push(nn); ns.sort((x, y) => x[0] - y[0] || x[2] - y[2]); }); kst.sel = ns.indexOf(nn); keysPlayNow(tr, t.pt.p, 100); render();
+}
+document.addEventListener('pointerup', e => { const t = kst.tap; if (t && e.pointerId === t.id) { kst.tap = null; if (Math.hypot(e.clientX - t.x, e.clientY - t.y) < 10) prTap(t); } });
+document.addEventListener('pointercancel', () => { kst.tap = null; if (kst.drag) { kst.drag = null; render(); } });      // the page scrolled instead
 document.addEventListener('pointerup', () => { const d = kst.drag; if (!d) return; kst.drag = null; const T = tbDoc(); if (T && T.track && T.track.notes) { T.track.notes.sort((x, y) => x[0] - y[0] || x[2] - y[2]); kst.sel = T.track.notes.indexOf(d.note); } storeTabs(); render(); });
 document.addEventListener('dblclick', e => { const r = e.target.closest && e.target.closest('#prsvg .pn'); if (!r) return; const T = tbDoc(); if (!T || T.kind !== 'keys') return; tbEditTab(() => { T.track.notes.splice(+r.dataset.k, 1); }); kst.sel = -1; render(); });
 document.addEventListener('click', e => {
   const k = e.target.closest && e.target.closest('#pkeys [data-pk]'); if (k) { keysPut(+k.dataset.pk); tbRender(); return; }
-  const ru = e.target.closest && e.target.closest('[data-kruler]'); if (ru) { const r = ru.getBoundingClientRect(), g = state.keysGrid || 6; kst.at = Math.max(0, Math.round((e.clientX - r.left) / 1.25 / g) * g); kst.sel = -1; render(); }
+  const ru = e.target.closest && e.target.closest('[data-kruler]'); if (ru) { const r = ru.getBoundingClientRect(), g = state.keysGrid || 6; kst.at = Math.max(0, Math.round((e.clientX - r.left) / prPX() / g) * g); kst.sel = -1; render(); }
 });
 /* playing: the keys sounding, lit */
 function keysPaint(tick){
   const box = document.getElementById('pkeys'), T = tbDoc(), ph = document.getElementById('prph'), o = T && T.track ? T.track.at || 0 : 0;
-  if (ph) { if (tick < 0) ph.setAttribute('visibility', 'hidden'); else { const x = (tick - o) * 1.25; ph.setAttribute('x1', x); ph.setAttribute('x2', x); ph.setAttribute('visibility', 'visible'); } }
+  if (ph) { if (tick < 0) ph.setAttribute('visibility', 'hidden'); else { const x = (tick - o) * prPX(); ph.setAttribute('x1', x); ph.setAttribute('x2', x); ph.setAttribute('visibility', 'visible'); } }
   if (!box || !T || T.kind !== 'keys') return; const on = new Set(tick < 0 ? [] : (T.track.notes || []).filter(n => n[0] + o <= tick && n[0] + o + n[1] > tick).map(n => n[2])), key = [...on].join();
   if (box.dataset.on === key) return; box.dataset.on = key; box.querySelectorAll('.pk.playing').forEach(x => x.classList.remove('playing')); on.forEach(p => { const x = box.querySelector(`[data-pk="${p}"]`); if (x) x.classList.add('playing'); });
 }
@@ -2112,6 +2139,8 @@ function handleTab(act, b){
     case 'tbkmove': kst.at = Math.max(0, kst.at + +v * (state.keysGrid || 6)); kst.sel = -1; break;
     case 'tbklen': state.keysLen = num(+v, 2, 96, 24); { const n = kst.sel >= 0 && (T.track.notes || [])[kst.sel]; if (n) tbEditTab(() => { n[1] = state.keysLen; }); } break;
     case 'tbkgrid': state.keysGrid = [24, 12, 6, 8, 3].includes(+v) ? +v : 6; break;
+    case 'tbkzoom': { const z = [0.5, 0.75, 1, 1.5, 2, 3, 4], i = z.indexOf(state.keysZoom || 1); state.keysZoom = z[Math.max(0, Math.min(z.length - 1, (i < 0 ? 2 : i) + +v))]; save(); break; }
+    case 'tbtlzoom': { const z = [0.5, 0.75, 1, 1.5, 2, 3], i = z.indexOf(state.tlZoom || 1); state.tlZoom = z[Math.max(0, Math.min(z.length - 1, (i < 0 ? 2 : i) + +v))]; TL_PX = 0.6 * state.tlZoom; save(); break; }
     case 'tbkstep': state.keysStep = !state.keysStep; break;
     case 'tbkvel': { const n = kst.sel >= 0 && (T.track.notes || [])[kst.sel]; if (n) { tbEditTab(() => { n[3] = num(+v, 1, 127, 100); }); keysPlayNow(T.track, n[2], n[3]); } break; }
     case 'tbkdel': { const k = kst.sel; if (k < 0 || !(T.track.notes || [])[k]) break; tbEditTab(() => { T.track.notes.splice(k, 1); }); kst.sel = -1; break; }
