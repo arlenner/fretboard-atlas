@@ -9,7 +9,7 @@
 var SYNC = null;
 const SYNC_CID = '798129945030-qmhaqovsp8kmfefd7f9mcrcjur3p1av5.apps.googleusercontent.com', SYNC_FILE = 'fretboard-atlas-sync.json';
 const SYNC_META = 'fretboard-atlas-sync-v1', SYNC_BASE = 'fretboard-atlas-sync-base-v1';
-const SYNC_LOCAL = ['micIn', 'micCh', 'recQ', 'recQv', 'playOne', 'tabPunch', 'tab', 'ptab', 'lastSub', 'pview', 'neckHidden', 'folds', 'secOpen', 'ingOpen', 'tap', 'pinView', 'tabCur', 'tabTrack', 'tabView', 'keysLen', 'keysGrid', 'keysStep', 'kitLast', 'fsKey', 'session', 'tkErr', 'sound', 'avDelay', 'micCal', 'rotated'];
+const SYNC_LOCAL = ['micIn', 'micCh', 'recQ', 'recQv', 'recLat', 'playOne', 'tabPunch', 'tab', 'ptab', 'lastSub', 'pview', 'neckHidden', 'folds', 'secOpen', 'ingOpen', 'tap', 'pinView', 'tabCur', 'tabTrack', 'tabView', 'keysLen', 'keysGrid', 'keysStep', 'kitLast', 'fsKey', 'session', 'tkErr', 'sound', 'avDelay', 'micCal', 'rotated'];
 SYNC = {linked:false, token:null, exp:0, fid:null, busy:false, again:false, timer:0, last:0, err:'', gis:null, client:null, pushed:''};
 try { const m = JSON.parse(localStorage.getItem(SYNC_META)); if (m && m.linked) Object.assign(SYNC, {linked:true, last:+m.last || 0}); } catch (e) {}
 function syncMetaSave(){ try { localStorage.setItem(SYNC_META, JSON.stringify({linked:SYNC.linked, last:SYNC.last})); } catch (e) {} }

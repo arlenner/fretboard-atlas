@@ -9,11 +9,17 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `state.js` | Settings and what's on the neck, saved in this browser; saved setups and shared links; layer helpers |
 | `audio.js` | The plucked string, recorded guitar and bass sounds, the scale player, phrases |
 | `tab.js` | Tabs and tracks: the model, tracks, mixer, effects, envelopes, the sound engine, plugins, keys, drums, export |
+| `arrange.js` | The arrangement: track headers (mute, solo, arm, volume, meters), the transport's Song / Track and position |
 | `neck.js` | Chord names, and drawing the screen: toolbar, neck, layers, chord finder, circle of fifths |
 | `voicings.js` | Chord positions and voicings, the Pinboard, the Looper |
 | `practice.js` | Metronome, fretboard quiz, heatmap, backing loop, composing, practice log, review, guides, Today |
 | `mic.js` | The microphone: tuner, tempo test, mic timing, Time Check, takes |
 | `session.js` | Practice lessons and sessions |
+| `studio.js` | Lossless recording (the recorder worklet, WAV files), keeping recordings safe, project files |
+| `record.js` | Recording onto tracks: regions, loop and punch recording, take stacks, arming and monitoring |
+| `clipedit.js` | Clip editing: split, repeat, fades, copy, trim |
+| `synth.js` | The built-in synth for keys tracks: presets and knobs |
+| `mixdown.js` | Finishing a song: the master's limiter and loudness meter, the recording delay, stems |
 | `main.js` | The main redraw, and events |
 | `sync.js` | Sync with Google Drive, and starting up (the last lines run once everything is loaded) |
 

@@ -43,4 +43,5 @@ function arrMeters(on){
     const db = pk > 0 ? 20 * Math.log10(pk) : -90, w = Math.max(0, Math.min(100, (db + 48) / 48 * 100));      // -48 dB to 0 dB across
     m.hold = Math.max(w, (m.hold || 0) - 2.5); i.style.width = m.hold.toFixed(1) + '%'; i.classList.toggle('hot', pk > 0.89);
   });
+  if (!on || (arrMeters.n = (arrMeters.n || 0) + 1) % 6 === 0) loudPaint();      // the master's loudness, a few times a second (and the whole play's once it stops)
 }

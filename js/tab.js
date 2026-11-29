@@ -23,7 +23,10 @@ const DK = [{id:'bd', name:'Kick', sh:'BD', sym:'o'}, {id:'sn', name:'Snare', sh
 const DROWS = [7, 8, 3, 2, 4, 5, 6, 1, 0];
 const TB_KINDS = {gtr:'Guitar', drums:'Drums', audio:'Audio', wam:'Instrument', keys:'Keys'};
 /* used when saved tabs are read in, at the start: so they're here, before that */
-const FX_DEF = {filter:{on:false, type:'lowpass', f:8000, q:0.7}, eq:{on:false, lo:0, mid:0, hi:0}, drive:{on:false, amt:0.3}, comp:{on:false, th:-18, ratio:4}, delay:{on:false, sync:'8d', fb:0.35, mix:0.25}, reverb:{on:false, size:2, mix:0.25}};
+const FX_DEF = {filter:{on:false, type:'lowpass', f:8000, q:0.7}, eq:{on:false, lo:0, mid:0, hi:0}, drive:{on:false, amt:0.3}, comp:{on:false, th:-18, ratio:4}, delay:{on:false, sync:'8d', fb:0.35, mix:0.25}, reverb:{on:false, size:2, mix:0.25}, lim:{on:false, gain:0, ceil:-1, rel:0.15}};
+/* the master channel: the whole mix goes through it. A new song's master has a limiter on it, so it never clips. */
+const MST_FX = {chain:[{id:1, k:'lim'}]};
+let mstOn = false;      // the master is the one picked (its effects and envelopes are the ones shown)
 const FX_SYNC = {'4':1, '8':0.5, '8d':0.75, '16':0.25, '4t':2 / 3};
 const FX_MAXP = 12, FX_MAXPLUG = 6;      // pedals on a track, and how many of them can be plugins
 const ENV_P = {vol:['Volume', 0, 1.5, 1], pan:['Pan', -1, 1, 0], cut:['Filter', 40, 18000, 8000], drv:['Drive', 0, 1, 0.3], dly:['Delay', 0, 1, 0.25], rev:['Reverb', 0, 1, 0.25], pitch:['Pitch', -1200, 1200, 0]};      // pitch in cents: an octave either way
@@ -104,7 +107,8 @@ function tbClean(t){
   const ids = new Set(), tracks = (Array.isArray(t.tracks) ? t.tracks : []).filter(x => x && TB_KINDS[x.kind] && num(x.id, 1, 9e15, 0) && !ids.has(x.id) && ids.add(x.id)).slice(0, 12)
     .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}));
   return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat})},
-    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 13)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, tracks.length ? {tracks} : {}));
+    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 13)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, tracks.length ? {tracks} : {},
+    t.mfx && typeof t.mfx === 'object' ? {mfx:fxClean(t.mfx) || {chain:[]}} : {}, envClean(t.menv) ? {menv:envClean(t.menv)} : {}, tbVolOk(t.mvol) ? {mvol:t.mvol} : {}));      // the master: kept even with nothing on it (or the limiter would come back)
 }
 let tabs = [];
 /* reading saved tabs: one at a time, so a tab that can't be read stays as it was instead of taking the others with it;
@@ -139,8 +143,12 @@ const tbHeard = (T, L) => !L.mute && (!tbLanes(T).some(x => x.solo) || L.solo); 
 /* is there anything to play, from this tick on (in a track that's heard)? */
 const tbHas = (T, tick) => !!T && tbLanes(T).some(L => { if (!tbHeard(T, L)) return false; if (L.kind === 'audio') return (L.clips || []).length > 0; if (L.kind === 'keys') return (L.notes || []).some(n => n[0] + (L.at || 0) >= tick); const st = tbStarts(L), o = L.at || 0; return L.cols.some((c, k) => c.n.length && st[k] + o >= tick); });
 /* a lane's mixer settings, read and written the same way for the tab's own guitar and the other tracks */
-function tbMixGet(T, id){ const L = tbLanes(T).find(x => x.id === id); return L || null; }
+function tbMixGet(T, id){ if (id === -1) return tbMst(T); const L = tbLanes(T).find(x => x.id === id); return L || null; }
+/* the master, as a lane of its own (id -1): its effects (a limiter, to start), envelopes and fader. Not played as a track:
+   every track goes through it. */
+function tbMst(T){ return {id:-1, kind:'master', name:'Master', vol:T.mvol == null ? 1 : T.mvol, pan:0, mute:false, solo:false, fx:T.mfx || MST_FX, env:T.menv, clips:[], cols:[]}; }
 function tbMixSet(T, id, k, v){
+  if (id === -1) { if (k === 'vol') { if (v === 1) delete T.mvol; else T.mvol = v; } return; }
   if (!id) { const key = {mute:'gmute', solo:'gsolo', vol:'gvol', pan:'gpan'}[k]; if (v === false || (k === 'vol' && v === 1) || (k === 'pan' && v === 0)) delete T[key]; else T[key] = v; return; }
   const tr = (T.tracks || []).find(x => x.id === id); if (!tr) return;
   if (v === false || (k === 'vol' && v === 1) || (k === 'pan' && v === 0)) delete tr[k]; else tr[k] = v;
@@ -149,7 +157,7 @@ function tbEditTab(fn){ const T = tbTab(); if (!T) return; tbUndo.push(JSON.stri
 /* switching track: the cursor stays at the same point in time */
 function tbGoTrack(id){
   const A0 = tbDoc(), tick = A0 ? (A0.kind === 'audio' ? tba.at : A0.kind === 'keys' ? kst.at : tbStarts(A0)[Math.min(tbc.c, A0.cols.length)]) : 0;
-  state.tabTrack = id || 0; tbSel = null; tbNum = null;
+  state.tabTrack = id || 0; tbSel = null; tbNum = null; mstOn = false;
   const A = tbDoc(); if (A.kind === 'audio') { tba.at = Math.floor(tick / TQ) * TQ; tba.clip = null; return; }
   if (A.kind === 'keys') { kst.at = Math.floor(tick / TQ) * TQ; kst.sel = -1; kst.plug = false; const ns = A.track.notes || []; if (ns.length) kst.lo = Math.max(0, Math.min(103, 12 * Math.floor(ns[0][2] / 12) - 5)); return; }
   const st = tbStarts(A), k = st.findIndex(x => x >= tick);
@@ -212,7 +220,9 @@ function tbMixHtml(T){
     <button type="button" class="ib${L.mute ? ' sel' : ''}" data-act="tbmixmute" data-v="${L.id}" aria-pressed="${L.mute}" aria-label="Mute ${esc(L.name)}">M</button><button type="button" class="ib${L.solo ? ' sel' : ''}" data-act="tbmixsolo" data-v="${L.id}" aria-pressed="${L.solo}" aria-label="Solo ${esc(L.name)}">S</button>
     <label class="mixs"><small>Vol</small><input type="range" min="0" max="150" step="1" value="${Math.round(L.vol * 100)}" data-mix="${L.id}" data-p="vol" aria-label="${esc(L.name)} volume"></label>
     <label class="mixs"><small>Pan</small><input type="range" min="-100" max="100" step="1" value="${Math.round(L.pan * 100)}" data-mix="${L.id}" data-p="pan" aria-label="${esc(L.name)} pan, left to right"></label></div>`).join('');
-  return fold('tbmix', 'Mixer', `${tbLanes(T).length} track${tbLanes(T).length === 1 ? '' : 's'}`, rows + '<span class="hint tip">Volume and pan change while it plays. A double tap on a slider puts it back in the middle.</span>');
+  const M = tbMst(T), mrow = `<div class="row nw mixrow mixmst"><b class="mixmn">Master</b><button type="button" class="btn${mstOn ? ' sel' : ''}" data-act="tbmst" data-v="${mstOn ? 0 : 1}" aria-pressed="${mstOn}" title="The Master’s effects and envelopes">${esc(fxOf(M).chain.filter(P => P.on).map(fxName).join(', ') || 'Effects')}</button>
+    <label class="mixs"><small>Vol</small><input type="range" min="0" max="150" step="1" value="${Math.round(M.vol * 100)}" data-mix="-1" data-p="vol" aria-label="Master volume"></label></div>`;
+  return fold('tbmix', 'Mixer', `${tbLanes(T).length} track${tbLanes(T).length === 1 ? '' : 's'}`, rows + mrow + '<span class="hint tip">Volume and pan change while it plays. A double tap on a slider puts it back in the middle. Every track goes through the Master: its limiter keeps the song from clipping (tap it for its settings).</span>');
 }
 /* beats to start from: one bar at the cursor, built a beat at a time so it fits any number of beats */
 const TB_BEATS = {
@@ -576,11 +586,11 @@ function tbPanOk(v){ return typeof v === 'number' && v >= -1 && v <= 1 && v !== 
 /* a recording onto an audio track, just finished: it goes in at the tick it started from, lined up by the mic's delay */
 function tbClipFromTake(R, meta, blob){
   const T = tabs.find(t => t.id === R.tab), tr = T && (T.tracks || []).find(x => x.id === R.trk); if (!tr) return;
-  const lat = state.micCal ? state.micCal.ms / 1000 : 0;
+  const lat = recLatS(R, T);      // the recording delay (measured for this input, or the browser's guess), and the master's look-ahead
   if (T === tbTab()) { tbUndo.push(JSON.stringify(T)); tbRedo = []; }
   const cs = recClips(T, tr, R, meta, lat); if (!cs.length) { toast('Nothing was recorded inside the region.'); return; }      // a take a pass when looping a region; only the region when punching
   tr.clips = (tr.clips || []).concat(cs); storeTabs(); tba.clip = cs[cs.length - 1].id;
-  tbAudLoad(meta.id, blob); toast(`${cs.length > 1 ? cs.length + ' takes' : 'Take'} added to ${tr.name}${cs.length > 1 ? ' (the last plays: Takes here picks another)' : ''}${state.micCal ? '' : '. Calibrate mic timing (Practice, Time) so takes line up'}`);
+  tbAudLoad(meta.id, blob); toast(`${cs.length > 1 ? cs.length + ' takes' : 'Take'} added to ${tr.name}${cs.length > 1 ? ' (the last plays: Takes here picks another)' : ''}${recLatGet() != null ? '' : '. Measure the recording delay (under the track) so takes land exactly where you played'}`);
 }
 const tbClipOf = (T, id) => { const tr = T && T.track; return tr && (tr.clips || []).find(c => c.id === id) || null; };
 /* the audio track: a ruler of bars, the clips (with their waveforms), the cursor; then what to do with them */
@@ -615,26 +625,27 @@ function tbAudioHtml(T){
     </div>
     ${stackHtml(T)}
     ${fold('tbtakes', 'Put a take here', tk.length || '', tk.length ? `<div class="phfavs">${tk.map(t => `<div class="phfav"><button type="button" class="btn" data-act="tbclipadd" data-v="${t.id}"><b>${esc(t.song)}</b><small>${fmt(t.ms)} · ${new Date(t.ts).toLocaleDateString()}</small></button></div>`).join('')}</div>` : '<span class="info">No takes yet. Record one here, or in Practice, Takes.</span>')}
-    <span class="hint tip">● Record plays the tab from the cursor (after a count-in, if it’s on in Tab settings) and records you onto this track; it stops when the tab ends, or when you tap ■. Use headphones so the mic only hears you. Takes line up using your mic timing (Practice, Time: calibrate). The recordings stay in this browser; the tab keeps where they go.</span>`;
+    <span class="hint tip">● Record plays the tab from the cursor (after a count-in, if it’s on in Tab settings) and records you onto this track; it stops when the tab ends, or when you tap ■. Use headphones so the mic only hears you. Takes line up using the recording delay (measure it once for each input, below). The recordings stay in this browser; the tab keeps where they go.</span>`;
 }
 function tbAudioPage(T, TT, list){
-  return `<div class="tbx">${tbTracksHtml(TT)}${tbAudioHtml(T)}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
+  return `<div class="tbx">${tbTracksHtml(TT)}${tbAudioHtml(T)}${latHtml()}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
     ${fold('tbset', 'Tab settings', `${esc(TT.name)} · ${TT.beats}/4${state.tabClick ? ' · click' : ''}${state.tabCount ? ' · count-in' : ''}`, `<div class="row"><button type="button" class="chip${state.tabClick ? ' sel' : ''}" data-act="tbclick" aria-pressed="${!!state.tabClick}" title="A click on every beat">Click</button>
         <button type="button" class="chip${state.tabCount ? ' sel' : ''}" data-act="tbcount" aria-pressed="${!!state.tabCount}" title="One bar of clicks first">Count in</button>
         <button type="button" class="chip tog${state.tabFromCur ? ' sel' : ''}" data-act="tbfromcur" aria-pressed="${!!state.tabFromCur}" title="Play starts where the cursor is, not at the beginning">Play from the cursor</button></div>`)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
 }
 /* moving the mixer's sliders: saved, and heard at once if the tab is playing */
-function tbMixLive(){ const T = tbTab(); if (!T || !tbp.mix) return; tbLanes(T).forEach(L => { const m = tbp.mix[L.id]; if (!m) return; m.g.gain.value = L.vol; if (m.p) m.p.pan.value = L.pan; }); }
+function tbMixLive(){ const T = tbTab(); if (!T || !tbp.mix) return; tbLanes(T).concat([tbMst(T)]).forEach(L => { const m = tbp.mix[L.id]; if (!m) return; m.g.gain.value = L.vol; if (m.p) m.p.pan.value = L.pan; }); }
 document.addEventListener('input', e => { const el = e.target; if (!el.dataset || el.dataset.mix == null) return; const T = tbTab(); if (!T) return; tbMixSet(T, +el.dataset.mix, el.dataset.p, +el.value / 100); tbMixLive(); storeTabs(); });
 document.addEventListener('dblclick', e => { const el = e.target; if (!el.dataset || el.dataset.mix == null) return; el.value = el.dataset.p === 'vol' ? 100 : 0; el.dispatchEvent(new Event('input', {bubbles:true})); });
 document.addEventListener('change', e => { const el = e.target; if (!el.classList || !el.classList.contains('trname')) return; const T = tbTab(), tr = T && (T.tracks || []).find(x => x.id === +el.dataset.tr); if (!tr) return; tr.name = el.value.trim().slice(0, 30) || tr.name; storeTabs(); render(); });
 /* ---- the Effects fold: the track being written. Sliders change a playing tab at once; switching an effect on or off
    starts it again. Envelopes: pick what to shape, then tap the strip to add a point (drag to move, double tap to remove). ---- */
 let fxEnv = 'vol', fxPt = -1;      // the envelope being drawn, and its point picked
-const fxLane = () => { const T = tbTab(); return T && tbMixGet(T, (tbTrack(T) || {id:0}).id); };
+const fxLane = () => { const T = tbTab(); return T && (mstOn ? tbMst(T) : tbMixGet(T, (tbTrack(T) || {id:0}).id)); };
 function fxGet(T, id){ return id ? ((T.tracks || []).find(x => x.id === id) || {}) : null; }
 function fxStore(T, id, fx, env){
+  if (id === -1) { if (fx !== undefined) T.mfx = fxClean(fx) || {chain:[]}; if (env !== undefined) { const c = envClean(env); if (c) T.menv = c; else delete T.menv; } return; }
   const tr = id ? (T.tracks || []).find(x => x.id === id) : null;
   if (fx !== undefined) { const c = fxClean(fx); if (id) { if (c) tr.fx = c; else delete tr.fx; } else { if (c) T.gfx = c; else delete T.gfx; } }
   if (env !== undefined) { const c = envClean(env); if (id) { if (c) tr.env = c; else delete tr.env; } else { if (c) T.genv = c; else delete T.genv; } }
@@ -646,12 +657,13 @@ const FX_UI = {
   drive:['Drive', [['amt', 'Amount', 0, 1, 'lin', v => Math.round(v * 100) + '%']]],
   comp:['Compressor', [['th', 'Threshold', -60, 0, 'lin', v => v.toFixed(0) + ' dB'], ['ratio', 'Ratio', 1, 20, 'log', v => v.toFixed(1) + ':1']]],
   delay:['Delay', [['fb', 'Repeats', 0, 0.9, 'lin', v => Math.round(v * 100) + '%'], ['mix', 'Amount', 0, 1, 'lin', v => Math.round(v * 100) + '%']]],
-  reverb:['Reverb', [['size', 'Size', 0.3, 8, 'log', v => v.toFixed(1) + ' s'], ['mix', 'Amount', 0, 1, 'lin', v => Math.round(v * 100) + '%']]]
+  reverb:['Reverb', [['size', 'Size', 0.3, 8, 'log', v => v.toFixed(1) + ' s'], ['mix', 'Amount', 0, 1, 'lin', v => Math.round(v * 100) + '%']]],
+  lim:['Limiter', [['gain', 'Louder by', 0, 18, 'lin', v => '+' + v.toFixed(1) + ' dB'], ['ceil', 'Ceiling', -6, 0, 'lin', v => (v < 0 ? '−' : '') + Math.abs(v).toFixed(1) + ' dB'], ['rel', 'Release', 0.01, 1, 'log', v => Math.round(v * 1000) + ' ms']]]
 };
 const fxTo = (lo, hi, sc, x) => sc === 'log' ? lo * Math.pow(hi / lo, x / 1000) : lo + (hi - lo) * x / 1000;
 const fxFrom = (lo, hi, sc, v) => Math.round(sc === 'log' ? 1000 * Math.log(v / lo) / Math.log(hi / lo) : 1000 * (v - lo) / (hi - lo));
 function tbFxHtml(T){
-  const L = tbMixGet(T, (tbTrack(T) || {id:0}).id), F = fxOf(L), on = F.chain.filter(P => P.on), id = L.id;
+  const L = fxLane() || tbMixGet(T, 0), F = fxOf(L), on = F.chain.filter(P => P.on), id = L.id;
   const rows = tbBoardHtml(L);
   // the envelope strip, as wide as the tab
   const bt = T.beats * TQ, PX = 1.25, E = (L.env || {})[fxEnv] || [], P = ENV_P[fxEnv], H = 72;
@@ -660,10 +672,11 @@ function tbFxHtml(T){
   let grid = ''; for (let x = 0; x <= end + bt; x += TQ) grid += `<line x1="${x * PX}" y1="0" x2="${x * PX}" y2="${H}" class="${x % bt ? 'b' : 'bar'}"/>`;
   const need = {cut:'filter', drv:'drive', dly:'delay', rev:'reverb'}[fxEnv], live = !need || on.some(P => P.k === need);      // an envelope for an effect works on the first one of its kind
   const line = E.length ? `<polyline points="${envPts(E, end + bt, fxEnv === 'cut').map(q => `${q[0] * PX},${y(q[1])}`).join(' ')}"/>${envHandles(E, PX, y, fxEnv === 'cut')}${E.map((q, k) => `<circle cx="${q[0] * PX}" cy="${y(q[1])}" r="6" data-k="${k}"${k === fxPt ? ' class="sel"' : ''}/>`).join('')}` : `<line x1="0" y1="${y(P[3])}" x2="${W}" y2="${y(P[3])}" class="flat"/>`;
-  const forW = `<span class="info forw">For <b>${esc(L.name)}</b>. Pick a track above to change another.</span>`;
+  const forW = id === -1 ? `<span class="info forw">For the <b>Master</b>: the whole mix goes through it. <button type="button" class="btn" data-act="tbmst" data-v="0">Back to ${esc((tbTrack(T) || {name:'Guitar'}).name)}</button></span>`
+    : `<span class="info forw">For <b>${esc(L.name)}</b>. Pick a track above to change another, or the Master.</span>`;
   return fold('tbfx', 'Effects', `${esc(L.name)}${on.length ? ' · ' + on.map(fxName).join(', ') : ' · none'}`, forW + rows)
     + fold('tbenv', 'Envelopes', `${esc(L.name)}${L.env ? ' · ' + Object.keys(L.env).map(k => ENV_P[k][0]).join(', ') : ''}`, `${forW}
-    <div class="row nw"><span class="rl">Envelope</span><div class="seg" aria-label="What the envelope changes">${Object.entries(ENV_P).filter(([k]) => !(k === 'pitch' && L.kind === 'drums')).map(([k, p]) => `<button type="button" data-act="tbenv" data-v="${k}" aria-pressed="${fxEnv === k}">${p[0]}${(L.env || {})[k] ? ' •' : ''}</button>`).join('')}</div>
+    <div class="row nw"><span class="rl">Envelope</span><div class="seg" aria-label="What the envelope changes">${Object.entries(ENV_P).filter(([k]) => !(k === 'pitch' && (L.kind === 'drums' || id === -1))).map(([k, p]) => `<button type="button" data-act="tbenv" data-v="${k}" aria-pressed="${fxEnv === k}">${p[0]}${(L.env || {})[k] ? ' •' : ''}</button>`).join('')}</div>
       ${E.length ? `<button type="button" class="btn" data-act="tbenvclear">Clear</button>` : ''}</div>
     ${E[fxPt] && fxPt < E.length - 1 ? `<div class="row nw"><span class="rl">To the next point</span><div class="seg" aria-label="How it goes to the next point">${Object.entries(ENV_CV).map(([c, n]) => `<button type="button" data-act="tbenvcurve" data-v="${c}" aria-pressed="${(E[fxPt][2] || '') === c}">${n}</button>`).join('')}</div></div>` : ''}
     <div class="envwrap"><svg class="envsvg" id="envsvg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-env="${fxEnv}" data-px="${PX}" role="img" aria-label="${P[0]} envelope: tap to add a point, drag to move, double tap to remove">${grid}${line}</svg></div>
@@ -678,7 +691,8 @@ function fxLive(){
     if (o.drv) { o.drv.gain.value = 1 + P.amt * 12; o.drvPost.gain.value = 1 / (1 + P.amt * 3); }
     if (o.comp) { o.comp.threshold.value = P.th; o.comp.ratio.value = P.ratio; }
     if (o.dly) { o.dly.gain.value = P.mix; o.dfb.gain.value = P.fb; }
-    if (o.rev) o.rev.gain.value = P.mix; });
+    if (o.rev) o.rev.gain.value = P.mix;
+    if (o.lim) o.lim.set(P); });
 }
 document.addEventListener('input', e => {
   const el = e.target; if (!el.dataset || !el.dataset.fx) return; const T = tbTab(), L = fxLane(); if (!T || !L) return;
@@ -785,21 +799,29 @@ async function tbWav(){
   const T = tbTab(); if (!T || tbWavBusy) return; if (!tbHas(T, 0)) { toast('There’s nothing to hear in this tab yet.'); return; }
   tbWavBusy = true; render(); toast('Making the WAV…');
   try {
-    getAudio();      // the guitar's sounds are made for the app's own audio first
-    await Promise.all(tbLanes(T).filter(L => L.kind === 'gtr' && tbHeard(T, L)).map(L => gsLoad(gsOf(L))));      // and its recordings loaded
-    // everything it needs, loaded first: built-in kits and audio takes
-    await Promise.all(tbLanes(T).map(L => L.kind === 'drums' && kitBase(kitOf(L)) ? kitBuiltLoad(kitBase(kitOf(L))) : null).filter(Boolean));
-    for (const L of tbLanes(T)) if (L.kind === 'audio') for (const c of L.clips || []) await tbAudLoad(c.take);
-    const spt = 60 / T.bpm / TQ, bt = T.beats * TQ, len = tbLength(T), sr = 44100, tail = 2.5, secs = len * spt + tail;
-    if (secs > 600) { toast('That’s longer than 10 minutes: too long to make a WAV here.'); return; }
-    const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new C(2, Math.ceil(sr * secs), sr);
-    const M = off.createDynamicsCompressor(); M.threshold.value = -10; M.ratio.value = 4; M.connect(off.destination);
-    const S = {srcs:[], mix:{}, dr:0, au:0}, E = tbEngine(off, M, S), base = 0.05; drOpen = null;
-    E.pass(T, null, 0, tick => base + tick * spt, spt, bt, {});
-    const buf = await off.startRendering();
-    await tbSave(wavOf(buf), tbFileName(T, 'wav')); toast(tbLanes(T).some(L => (L.kind === 'wam' || (L.kind === 'keys' && L.url)) && tbHeard(T, L)) || tbLanes(T).some(L => tbHeard(T, L) && fxOf(L).chain.some(p => p.k === 'plug' && p.on)) ? 'WAV made, without the plugins (they can’t play offline yet)' : 'WAV made');
+    const buf = await tbBounce(T, {}); if (!buf) return;
+    tbLoudLast = loudOf(buf); const L0 = tbLoudLast;      // how loud it is, as streaming services measure it
+    await tbSave(wavOf(buf), tbFileName(T, 'wav'));
+    const plugs = tbLanes(T).some(L => (L.kind === 'wam' || (L.kind === 'keys' && L.url)) && tbHeard(T, L)) || tbLanes(T).concat([tbMst(T)]).some(L => tbHeard(T, L) && fxOf(L).chain.some(p => p.k === 'plug' && p.on));
+    toast(`WAV made${plugs ? ', without the plugins (they can’t play offline yet)' : ''}: ${dbTxt(L0.lufs, 'LUFS')}, true peak ${dbTxt(L0.tp, 'dBTP')}`);
   } catch (e) { tbWavErr = String(e && e.stack || e); toast('The WAV couldn’t be made in this browser.'); }
   finally { tbWavBusy = false; render(); }
+}
+/* the song (or one track of it, o.only; a stem, o.stem: before the master), rendered offline as it plays: an AudioBuffer */
+async function tbBounce(T, o){
+  getAudio();      // the guitar's sounds are made for the app's own audio first
+  await Promise.all(tbLanes(T).filter(L => L.kind === 'gtr' && (o.stem ? !L.mute : tbHeard(T, L))).map(L => gsLoad(gsOf(L))));      // and its recordings loaded
+  // everything it needs, loaded first: built-in kits and audio takes
+  await Promise.all(tbLanes(T).map(L => L.kind === 'drums' && kitBase(kitOf(L)) ? kitBuiltLoad(kitBase(kitOf(L))) : null).filter(Boolean));
+  for (const L of tbLanes(T)) if (L.kind === 'audio') for (const c of L.clips || []) await tbAudLoad(c.take);
+  const spt = 60 / T.bpm / TQ, bt = T.beats * TQ, len = tbLength(T), sr = 44100, tail = 2.5, secs = len * spt + tail;
+  if (secs > 600) { toast('That’s longer than 10 minutes: too long to make a WAV here.'); return null; }
+  const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new C(2, Math.ceil(sr * secs), sr);
+  await dspLoad(off);      // the master's limiter, on the audio thread
+  const M = off.createGain(); M.connect(off.destination);      // (the master channel does the rest)
+  const S = {srcs:[], mix:{}, dr:0, au:0, dry:!!o.stem}, E = tbEngine(off, M, S), base = 0.05; drOpen = null;
+  E.pass(T, null, 0, tick => base + tick * spt, spt, bt, o.only != null ? {only:o.only, stem:!!o.stem} : {});
+  return off.startRendering();
 }
 /* 16-bit stereo PCM */
 function wavOf(buf){
@@ -842,9 +864,12 @@ function midiBytes(T){
 }
 const midiOf = T => new Blob([midiBytes(T)], {type:'audio/midi'});
 function tbExpHtml(T){
-  return fold('tbexp', 'Export', 'WAV, MIDI', `<div class="row"><button type="button" class="btn" data-act="tbwav"${tbWavBusy ? ' disabled' : ''} title="Every track mixed, with its effects and envelopes">${tbWavBusy ? 'Making the WAV…' : 'WAV mixdown'}</button>
+  const L0 = tbLoudLast, busy = tbWavBusy || !!tbStemBusy;
+  return fold('tbexp', 'Export', 'WAV, stems, MIDI', `<div class="row"><button type="button" class="btn" data-act="tbwav"${busy ? ' disabled' : ''} title="Every track mixed, through the master, with its effects and envelopes">${tbWavBusy ? 'Making the WAV…' : 'WAV mixdown'}</button>
+      <button type="button" class="btn" data-act="tbstems"${busy ? ' disabled' : ''} title="Each track as its own WAV, before the master">${tbStemBusy ? 'Stem ' + tbStemBusy + '…' : 'Stems'}</button>
       <button type="button" class="btn" data-act="tbmidi" title="The guitar and drum tracks as notes, for any DAW">MIDI file</button></div>
-    <span class="hint tip">The WAV is the whole tab once through, as you hear it (mute or solo to leave tracks out), with a couple of seconds for the last sounds to die away. The MIDI file has a track for each guitar and drum track, at the tab’s tempo and time; drums use the General MIDI map on channel 10, and audio tracks aren’t in it.</span>`);
+    ${L0 ? `<div class="row nw loudrep"><span class="info">Last WAV: <b>${dbTxt(L0.lufs, 'LUFS')}</b>, true peak <b>${dbTxt(L0.tp, 'dBTP')}</b>${L0.tp > -1 ? ' (over −1: it may distort once a streaming service squeezes it)' : ''}</span></div>` : ''}
+    <span class="hint tip">The WAV is the whole tab once through, as you hear it (mute or solo to leave tracks out), through the Master, with a couple of seconds for the last sounds to die away. Its loudness is measured the way streaming services do: most play songs at about −14 LUFS and turn louder ones down, so going much past that only costs you punch. Keep the true peak under −1 dBTP. Stems are each track on its own (muted ones left out), all the length of the song, 24-bit, before the Master, so they add up to the mix: for Logic or a mix engineer. The MIDI file has a track for each guitar and drum track, at the tab’s tempo and time; drums use the General MIDI map on channel 10, and audio tracks aren’t in it.</span>`);
 }
 /* ---- instrument tracks: a Web Audio Module (WAM 2) plugin played by the track's notes, written on the neck like a guitar
    track. A plugin loads from its own web address, from the community list at webaudiomodules.com or any address you give;
@@ -1055,7 +1080,7 @@ function wamFxDrop(id){ Object.keys(wamFx).forEach(k => { if (k.split(':')[0] ==
    reorder (or ◀ ▶); ＋ adds a built-in effect or a plugin. Each kind has its colour: drive orange, modulation purple,
    delay and reverb blue, dynamics green, EQ and filter teal, other plugins grey. ---- */
 let fxSel = 0;      // the pedal whose settings are open (its id)
-const FX_COL = {filter:'eqf', eq:'eqf', drive:'drv', comp:'dyn', delay:'tim', reverb:'tim'};
+const FX_COL = {filter:'eqf', eq:'eqf', drive:'drv', comp:'dyn', delay:'tim', reverb:'tim', lim:'dyn'};
 const fxColOf = P => { if (P.k !== 'plug') return FX_COL[P.k]; const t = (P.type || '') + ' ' + (P.name || '');
   return /distort|amp|overdrive|fuzz|muff|ts9|disto/i.test(t) ? 'drv' : /modul|chorus|phaser|flanger|tremolo|pitch|vibrato/i.test(t) ? 'mod' : /delay|reverb|echo|verb|hole/i.test(t) ? 'tim' : /equali|filter|\beq\b/i.test(t) ? 'eqf' : /dynamic|compress|limit/i.test(t) ? 'dyn' : 'plg'; };
 const fxName = P => P.k === 'plug' ? (P.name || 'Plugin') : FX_UI[P.k][0];
@@ -1063,7 +1088,7 @@ const FX_DLY = {'16':'1/16', '8':'1/8', '8d':'1/8.', '4t':'1/4 trip', '4':'1/4'}
 /* a pedal's main setting, in a few words */
 const fxSum = P => { if (P.k === 'plug') return P.type || 'Plugin'; const U = FX_UI[P.k], s = (i, v) => U[1][i][5](v);
   return P.k === 'filter' ? ({lowpass:'Low-pass', highpass:'High-pass', bandpass:'Band'})[P.type] + ' ' + s(0, P.f) : P.k === 'eq' ? [s(0, P.lo), s(1, P.mid), s(2, P.hi)].join(' ') : P.k === 'drive' ? s(0, P.amt)
-    : P.k === 'comp' ? s(1, P.ratio) + ' at ' + s(0, P.th) : P.k === 'delay' ? FX_DLY[P.sync] + ' · ' + s(1, P.mix) : s(0, P.size) + ' · ' + s(1, P.mix); };
+    : P.k === 'comp' ? s(1, P.ratio) + ' at ' + s(0, P.th) : P.k === 'delay' ? FX_DLY[P.sync] + ' · ' + s(1, P.mix) : P.k === 'lim' ? s(0, P.gain) + ' · ' + s(1, P.ceil) : s(0, P.size) + ' · ' + s(1, P.mix); };
 function tbBoardHtml(L){
   const ch = fxOf(L).chain, sel = ch.find(P => P.id === fxSel), plugs = ch.filter(P => P.k === 'plug').length;
   const tile = P => `<button type="button" class="pedal c-${fxColOf(P)}${P.on ? '' : ' off'}${P.id === fxSel ? ' sel' : ''}" data-act="tbpdsel" data-v="${P.id}" data-pd="${P.id}" aria-pressed="${P.id === fxSel}" title="${esc(fxName(P))}: tap for its settings, drag to move it"><b>${esc(fxName(P))}</b><small>${esc(P.on ? fxSum(P) : 'bypassed')}</small></button>`;
@@ -1093,7 +1118,7 @@ function fxAddHtml(plugs){
   const plugList = plugs >= FX_MAXPLUG ? `<span class="info">Up to ${FX_MAXPLUG} plugins on a track.</span>`
     : `${wamAll ? '' : `<span class="info">${wamCatBusy ? 'Getting the community plugin list…' : 'No community plugin list yet.'}</span>`}${Object.entries(groups).map(([g, list]) => `<div class="pfxgrp"><small>${esc(g)}${g.startsWith('More') ? ' (no licence stated there)' : ''}</small><div class="row">${list.map(chip).join('')}</div></div>`).join('')}
     <div class="row nw"><input class="task-in" id="wamfxurl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/index.js" aria-label="A plugin effect’s address"><button type="button" class="btn" data-act="tbpdurl">Use</button></div>`;
-  return `<div class="pdadds"><div class="pfxgrp"><small>Built in</small><div class="row">${Object.keys(FX_UI).map(k => `<button type="button" class="chip pdchip c-${FX_COL[k]}" data-act="tbpdadd" data-v="${k}">${FX_UI[k][0]}</button>`).join('')}</div></div>${plugList}</div>`;
+  return `<div class="pdadds"><div class="pfxgrp"><small>Built in</small><div class="row">${Object.keys(FX_UI).filter(k => k !== 'lim' || mstOn).map(k => `<button type="button" class="chip pdchip c-${FX_COL[k]}" data-act="tbpdadd" data-v="${k}">${FX_UI[k][0]}</button>`).join('')}</div></div>${plugList}</div>`;
 }
 /* ---- the drum step sequencer: a pattern of steps (16ths, 8ths or 8th triplets) over 1 to 4 bars, repeated. While a drum track
    is in Steps, its columns are made from the pattern, so it plays, mixes and exports like any other; Tab turns it back into
@@ -1181,6 +1206,13 @@ function tbMini(T, L, W, H){
       s += `<g data-tlclip="${c.id}"${c.id === sel ? ' class="sel"' : ''}>${g}${c.id === sel ? tlGrips(at * TL_PX, (end - at) * TL_PX, H, false) : ''}</g>`; }); }
   return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${s}</svg>`;
 }
+/* the master's row, under the tracks: its fader and meter, what's on it, and how loud the song is */
+function tbMstRow(T, W){
+  const M = tbMst(T), on = fxOf(M).chain.filter(P => P.on);
+  return `<div class="tlane tlmst${mstOn ? ' cur' : ''}" data-tl="-1"><div class="tlhead"><span class="tlgrip" aria-hidden="true"></span><button type="button" class="tlname" data-act="tbmst" data-v="${mstOn ? 0 : 1}" aria-pressed="${mstOn}" title="The Master: its effects and envelopes">Master<small>${on.length ? esc(on.map(fxName).join(', ')) : 'no effects'}</small></button>
+      <div class="tlctl"><input class="tlvol" type="range" min="0" max="150" step="1" value="${Math.round(M.vol * 100)}" data-mix="-1" data-p="vol" aria-label="Master volume" title="Master volume"><span class="tlmeter" data-meter="-1" aria-hidden="true"><i></i></span></div></div>
+    <div class="tlbody tlmstb" style="width:${W}px"><span class="mstloud${loud.pk > 0.989 ? ' hot' : ''}" id="mstloud" role="status">${esc(loudText())}</span></div></div>`;
+}
 function tbListHtml(T){
   const lanes = tbOrder(T, tbLanes(T)), bt = T.beats * TQ, cur = (tbTrack(T) || {id:0}).id;
   const end = Math.max(8 * bt, ...lanes.map(L => tbLaneEnd(T, L))), bars = Math.ceil(end / bt) + 2, W = Math.round(bars * bt * TL_PX), H = 40;
@@ -1189,7 +1221,7 @@ function tbListHtml(T){
       <div class="tlhead"><span class="tlgrip" data-tlgrip="${L.id}" aria-label="Drag to move ${esc(L.name)} up or down" title="Drag up or down">≡</span><button type="button" class="tlname" data-act="tbtlopen" data-v="${L.id}" title="Open ${esc(L.name)}">${esc(L.name)}<small>${L.kind === 'drums' ? ((L.clips || []).some(c => c.seq) ? 'steps' : 'drums') : L.kind === 'audio' ? 'audio' : L.kind === 'wam' ? esc(L.plug || 'instrument') : L.kind === 'keys' ? (L.url ? esc(L.plug || 'plugin') : 'keys') : 'guitar'}</small></button>
         ${arrHead(T, L)}</div>
       <div class="tlbody" data-tlbody="${L.id}" style="width:${W}px">${regBand(T, "tlregl")}${tbMini(T, L, W, H)}</div></div>`;
-  return `<div class="tlist" id="tlist"><div class="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead tlzoom"><span class="info">Zoom</span><button type="button" class="ib" data-act="tbtlzoom" data-v="-1" aria-label="Zoom out">−</button><button type="button" class="ib" data-act="tbtlzoom" data-v="1" aria-label="Zoom in">+</button></div><div class="tlbars" style="width:${W}px" title="Drag across the bars to mark a region (loop it with ↻, or punch into it); tap it to take it away">${ruler}${regBand(T, "tlreg")}<b class="tlph" id="tlph" hidden></b></div></div>${lanes.map(row).join('')}</div></div></div>
+  return `<div class="tlist" id="tlist"><div class="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead tlzoom"><span class="info">Zoom</span><button type="button" class="ib" data-act="tbtlzoom" data-v="-1" aria-label="Zoom out">−</button><button type="button" class="ib" data-act="tbtlzoom" data-v="1" aria-label="Zoom in">+</button></div><div class="tlbars" style="width:${W}px" title="Drag across the bars to mark a region (loop it with ↻, or punch into it); tap it to take it away">${ruler}${regBand(T, "tlreg")}<b class="tlph" id="tlph" hidden></b></div></div>${lanes.map(row).join('')}${tbMstRow(T, W)}</div></div></div>
     <span class="hint tip">Drag a track’s strip sideways to move it in time, a bar at a time; drag its ≡ to put it higher or lower. Tap a name to pick that track, double tap a strip (or hold it) to open it.</span>`;
 }
 /* dragging in the tracklist: a clip along (a bar at a time), the strip between clips moves the whole track, ≡ up or
@@ -1391,7 +1423,7 @@ function tbRecBtn(){
   return `<button type="button" class="chip tbrec${mine ? ' sel' : ''}" data-act="tbrec" aria-pressed="${mine}" title="${mine ? 'Stop recording' : onto ? 'Record onto this audio track, from the cursor' : 'Record yourself over the tab, with all its tracks. The take goes in Practice, Takes.'}"${r && !mine ? ' disabled' : ''}>${mine ? '■ <span data-rec-time>0:00</span>' : '● <span class="tl">Rec</span>'}</button>`;
 }
 let tbc = {c:0, s:5}, tbUndo = [], tbRedo = [], tbDelArm = null, tbNum = null;     // the cursor (column, string), undo, a delete waiting for its second tap, a number being typed
-function tbOpen(id){ tbLast = null; tbSel = null; state.tabCur = id; state.tabTrack = 0; const T = tbDoc(); tbc = {c:T ? T.cols.length : 0, s:5}; tbUndo = []; tbRedo = []; tbNum = null; if (tbp.on) tbStop(true); }
+function tbOpen(id){ tbLast = null; tbSel = null; mstOn = false; state.tabCur = id; state.tabTrack = 0; const T = tbDoc(); tbc = {c:T ? T.cols.length : 0, s:5}; tbUndo = []; tbRedo = []; tbNum = null; if (tbp.on) tbStop(true); }
 function tbEdit(fn){ const T = tbDoc(); if (!T) return; tbUndo.push(JSON.stringify(tbTab())); if (tbUndo.length > 200) tbUndo.shift(); tbRedo = []; fn(T); tbc.c = Math.max(0, Math.min(tbc.c, T.cols.length)); storeTabs(); }
 function tbUndoDo(redo){
   const T = tbTab(), from = redo ? tbRedo : tbUndo, to = redo ? tbUndo : tbRedo; if (!T || !from.length) return false;
@@ -1698,7 +1730,7 @@ function tbParse(txt){
 const tbp = {on:false, srcs:[], events:[], timer:0, raf:0, lit:[], k:-1};
 function tbStop(quiet){
   let rk = null; try { rk = rec; } catch (e) {} if (rk && rk.owned === 'track' && tbp.on) { takeStop(); return; }      // stopping the tab stops a recording onto a track
-  if (tbp.mix) Object.values(tbp.mix).forEach(m => { try { m.g.disconnect(); } catch (e) {} }); tbp.mix = {}; if (tbp.on) wamHush(); Object.values(wamI).forEach(W => { W.dest = null; });
+  if (tbp.mix) { mixKill(tbp.mix); Object.values(tbp.mix).forEach(m => { try { m.g.disconnect(); } catch (e) {} }); } tbp.mix = {}; loudOff(); if (tbp.on) wamHush(); Object.values(wamI).forEach(W => { W.dest = null; });
   clearTimeout(tbp.timer); cancelAnimationFrame(tbp.raf); arrMeters(false);
   tbp.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
   tbp.lit.forEach(e => e.classList.remove('playing'));
@@ -1726,7 +1758,7 @@ const fxOf = L => { const x = L.fx || {}, ch = Array.isArray(x.chain) ? x.chain 
 function fxClean(x){
   if (!x || typeof x !== 'object') return null; const rng = (v, lo, hi) => typeof v === 'number' && v >= lo && v <= hi;
   const ok = {filter:{type:v => ['lowpass', 'highpass', 'bandpass'].includes(v), f:v => rng(v, 20, 20000), q:v => rng(v, 0.1, 20)}, eq:{lo:v => rng(v, -18, 18), mid:v => rng(v, -18, 18), hi:v => rng(v, -18, 18)},
-    drive:{amt:v => rng(v, 0, 1)}, comp:{th:v => rng(v, -60, 0), ratio:v => rng(v, 1, 20)}, delay:{sync:v => !!FX_SYNC[v], fb:v => rng(v, 0, 0.9), mix:v => rng(v, 0, 1)}, reverb:{size:v => rng(v, 0.3, 8), mix:v => rng(v, 0, 1)}};
+    drive:{amt:v => rng(v, 0, 1)}, comp:{th:v => rng(v, -60, 0), ratio:v => rng(v, 1, 20)}, delay:{sync:v => !!FX_SYNC[v], fb:v => rng(v, 0, 0.9), mix:v => rng(v, 0, 1)}, reverb:{size:v => rng(v, 0.3, 8), mix:v => rng(v, 0, 1)}, lim:{gain:v => rng(v, 0, 18), ceil:v => rng(v, -6, 0), rel:v => rng(v, 0.01, 1)}};
   const src = Array.isArray(x.chain) ? x.chain : fxChainOld(x), ids = new Set(), ch = []; let plugs = 0;
   src.forEach(p => {
     if (!p || typeof p !== 'object' || ch.length >= FX_MAXP) return;
@@ -1770,12 +1802,12 @@ function revIR(a, size){
    go straight to the speakers, so a delay or reverb was only heard on playback). Playing: into the track as it plays. */
 let tbPv = null;
 function tbTapDest(){
-  const T = tbTab(), L = fxLane(), a = getAudio(); if (!T || !L || !a) return master;
+  const T = tbTab(), a = getAudio(), L = T && tbMixGet(T, (tbTrack(T) || {id:0}).id); if (!T || !L || !a) return master;      // (the track being written, even with the master picked)
   if (tbp.on && tbp.mix && tbp.mix[L.id]) return tbp.mix[L.id].in;
-  const key = L.id + '|' + JSON.stringify(L.fx || null) + '|' + L.vol + '|' + L.pan + '|' + T.bpm;
+  dspLoad(a); const key = L.id + '|' + JSON.stringify(L.fx || null) + '|' + L.vol + '|' + L.pan + '|' + T.bpm + '|' + JSON.stringify(T.mfx || null) + '|' + T.mvol + '|' + dspReady(a);
   if (!tbPv || tbPv.key !== key || tbPv.a !== a) {
-    if (tbPv) { const m = tbPv.S.mix[tbPv.id]; if (m) { try { m.g.disconnect(); if (m.p) m.p.disconnect(); } catch (e) {} } }      // the old one's tail rings out as it's cut: fine, it's a tap
-    const S = {srcs:[], mix:{}, dr:0, au:0}; tbPv = {key, a, S, id:L.id, inp:tbEngine(a, master, S).out(L, T)};
+    if (tbPv) { mixKill(tbPv.S.mix); Object.values(tbPv.S.mix).forEach(m => { try { m.g.disconnect(); if (m.p) m.p.disconnect(); } catch (e) {} }); }      // the old one's tail rings out as it's cut: fine, it's a tap
+    const S = {srcs:[], mix:{}, dr:0, au:0}; tbPv = {key, a, S, id:L.id, inp:tbEngine(a, bus, S).out(L, T)};      // (through the master, as it plays)
   }
   return tbPv.inp;
 }
@@ -1796,10 +1828,14 @@ function tbEngine(a, M, S){
       else if (P.k === 'plug') { const sIn = a.createGain(), sOut = a.createGain(), key = L.id + ':' + P.id; n.connect(sIn); node.slots.push({key, url:P.url, sIn, sOut}); wamFxWire(a, key, P, sIn, sOut); n = sOut; }      // a plugin
       else if (P.k === 'delay') { const sum = a.createGain(), d = a.createDelay(4), fb = a.createGain(), w = a.createGain(); d.delayTime.value = Math.min(3.9, beat * FX_SYNC[P.sync]); fb.gain.value = P.fb; w.gain.value = P.mix; n.connect(sum); n.connect(d); d.connect(fb); fb.connect(d); d.connect(w); w.connect(sum); n = sum; o.dly = w; o.dfb = fb; o.dtime = d; node.dly = node.dly || w; }      // the sound, and its echoes on top
       else if (P.k === 'reverb') { const sum = a.createGain(), cv = a.createConvolver(), w = a.createGain(); cv.buffer = revIR(a, P.size); w.gain.value = P.mix; n.connect(sum); n.connect(cv); cv.connect(w); w.connect(sum); n = sum; o.rev = w; node.rev = node.rev || w; }
+      else if (P.k === 'lim') { const l = limNode(a, P); n.connect(l.inp); n = l.out; o.lim = l; }      // the limiter (the master's)
     });
-    const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null; g.gain.value = L.vol; n.connect(g);
-    if (p) { p.pan.value = L.pan; g.connect(p); p.connect(M); } else g.connect(M);
-    let an = null; if (typeof OfflineAudioContext === 'undefined' || !(a instanceof OfflineAudioContext)) { an = a.createAnalyser(); an.fftSize = 512; (p || g).connect(an); }      // its level, for the meter (live only)
+    // then its fader and pan, into the master (the master itself, and a stem, straight out)
+    const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null, to = L.id === -1 || S.dry ? M : out(tbMst(T), T); g.gain.value = L.vol; n.connect(g);
+    if (p) { p.pan.value = L.pan; g.connect(p); p.connect(to); } else g.connect(to);
+    const live = typeof OfflineAudioContext === 'undefined' || !(a instanceof OfflineAudioContext);
+    let an = null; if (live) { an = a.createAnalyser(); an.fftSize = 512; (p || g).connect(an); }      // its level, for the meter (live only)
+    if (live && L.id === -1 && S.loud) loudTap(a, p || g);      // the master's loudness, as it plays
     m = S.mix[L.id] = {in:inp, g, p, node, an}; return inp;
   };
   /* a track's envelopes, from tick tk0 for as long as this pass lasts */
@@ -1825,7 +1861,7 @@ function tbEngine(a, M, S){
       g.gain.setValueAtTime(Math.max(0, lvl(skip)), t0); if (fi && skip < fi) g.gain.linearRampToValueAtTime(1, T0 + fi);      // fade in
       if (fo) { const f0 = Math.max(t0, T0 + one - fo); g.gain.setValueAtTime(Math.max(0, lvl(f0 - T0)), f0); g.gain.linearRampToValueAtTime(0, T0 + one); }      // fade out
       if (pf && s.detune) pf(s.detune, Math.max(s0, tk0), (dur - skip) / spt); s.start(t0, c.off + skip, dur - skip); S.srcs.push(s); S.au = (S.au || 0) + 1; } }); return end; };
-  const click = (when, acc) => { const cs = a.createBufferSource(), g = a.createGain(); cs.buffer = clickBuf(acc ? 'acc' : 'beat'); g.gain.value = 0.25; cs.connect(g); g.connect(M); cs.start(when); S.srcs.push(cs); };
+  const click = (when, acc) => { const cs = a.createBufferSource(), g = a.createGain(); cs.buffer = clickBuf(acc ? 'acc' : 'beat'); g.gain.value = 0.25; cs.connect(g); g.connect(M); cs.start(when + (S.clk || 0)); S.srcs.push(cs); };      // (as late as the master is, so it's with the music)
   /* the guitar: rings until the next note on its string, a rest or a mute */
   const gtr = (cols, k0, st, at, spt, dest, pf, L) => {
     const tun = tunOf(L), snd = gsOf(L), onStr = [], lastF = [];
@@ -1880,7 +1916,7 @@ function tbEngine(a, M, S){
     /* and for a plugin: pitch bend (taken as 2 semitones either way), every 16th */
     const bendOf = (L, t0, t1) => { const pts = L.env && L.env.pitch, out = []; if (!pts || !pts.length) return out; for (let tk = t0; tk <= t1; tk += 6) { const v = Math.max(0, Math.min(16383, Math.round(8192 + envAt(pts, tk) / 200 * 8191))); out.push({type:'wam-midi', time:at(tk), data:{bytes:[0xe0, v & 127, v >> 7]}}); } return out; };
     tbLanes(T).forEach(L => {
-      if (!tbHeard(T, L) || (opt.only != null && L.id !== opt.only)) return;      // This track: only the one being written
+      if ((opt.stem ? L.mute : !tbHeard(T, L)) || (opt.only != null && L.id !== opt.only)) return;      // This track: only the one being written (a stem: soloing doesn't matter)
       if (L.kind === 'audio') { if (!(L.clips || []).length) return; const e = aud(L, tk0, at, spt, out(L, T), pfOf(L)); if (e > tk0) { endTick = Math.max(endTick, e); lanes++; played.push(L); } return; }
       if (L.kind === 'keys') {      // keys: the built-in sound, or a plugin
         const o = L.at || 0, ns = (L.notes || []).filter(n => n[0] + o >= tk0 && n[0] + o < REG).map(n => n[0] + o + n[1] > REG ? [n[0], REG - o - n[0], n[2], n[3]] : n); if (!ns.length) return; endTick = Math.max(endTick, o + keysEnd(L)); lanes++; const dest = out(L, T);
@@ -1902,7 +1938,7 @@ function tbEngine(a, M, S){
     });
     if (lanes > 1 || (A && A.kind)) endTick = Math.ceil(endTick / bt) * bt;      // with drums, it loops on a bar line so the beat stays even
     if (opt.rec) endTick = endTick > tk0 ? endTick + bt : tk0 + 64 * bt;      // recording: a bar after the end to ring out (or, over nothing, 64 bars of click)
-    played.forEach(L => env(L, tk0, endTick, at));
+    played.forEach(L => env(L, tk0, endTick, at)); if (S.mix[-1]) env(tbMst(T), tk0, endTick, at);      // (and the master's: a fade at the end of the song)
     return {endTick, lanes};
   };
   return {out, aud, click, gtr, drums, pass};
@@ -1915,8 +1951,8 @@ function tbStart(from, opt){
   tbStop(true);
   const a = getAudio(); if (!a) return;
   if (a.state !== 'running') a.resume().catch(() => {});
-  tbp.on = true; tbp.dr = tbp.dr || 0; tbp.rec = !!opt.rec; tbp.mix = {}; tbp.passes = [];
-  const E = tbEngine(a, master, tbp), click = E.click;
+  tbp.on = true; tbp.dr = tbp.dr || 0; tbp.rec = !!opt.rec; tbp.mix = {}; tbp.passes = []; tbp.loud = true; tbp.clk = mstLatS(T0); dspLoad(a);
+  const E = tbEngine(a, bus, tbp), click = E.click;      // (the master channel does what the app's own compressor did: straight out)
   const cycle = (t0, first) => {
     const T = tbTab(), A = tbDoc(); if (!tbp.on || !T || !A) { tbStop(); return; }
     const aoff = A.track ? A.track.at || 0 : A.gat || 0,      /* where the clip being written starts */ k0 = Math.min(from, A.cols.length), RG = state.tabLoop ? tbRegOf(T) : null, tk0 = RG ? RG.a : opt.tick != null ? opt.tick : tbStarts(A)[k0] + aoff;      // looping a region: from its start
@@ -2139,6 +2175,10 @@ function handleTab(act, b){
     case 'tbenvcurve': { const X = tbTab(), L = fxLane(), E = ((L.env || {})[fxEnv] || []).map(q => q.slice()); if (!E[fxPt]) break; if (v) E[fxPt][2] = v; else E[fxPt].length = 2; tbEditTab(() => fxStore(X, L.id, undefined, Object.assign({}, L.env || {}, {[fxEnv]:E}))); break; }
     case 'tbenvclear': { const X = tbTab(), L = fxLane(); tbEditTab(() => fxStore(X, L.id, undefined, Object.assign({}, L.env || {}, {[fxEnv]:[]}))); break; }
     case 'tbwav': tbWav(); return true;
+    case 'tbstems': tbStems(); return true;
+    case 'tbmst': mstOn = v === '1'; if (mstOn) { fxSel = 0; fxAddOpen = false; if (tbSheetsOn && !arrBoth() && !tbSh) tbSh = 'fx'; } break;      // the Master picked: its effects (and envelopes) are the ones shown
+    case 'tblattest': latTest(); return true;
+    case 'tblatset': { const k = recLatKey(), m = Object.assign({}, state.recLat || {}); if (v === 'x') delete m[k]; else if (m[k] != null) m[k] = Math.max(0, Math.min(500, Math.round((m[k] + +v) * 10) / 10)); state.recLat = m; latT.msg = ''; save(); break; }
     case 'tbkmove': kst.at = Math.max(0, kst.at + +v * (state.keysGrid || 6)); kst.sel = -1; break;
     case 'tbklen': state.keysLen = num(+v, 2, 96, 24); { const n = kst.sel >= 0 && (T.track.notes || [])[kst.sel]; if (n) tbEditTab(() => { n[1] = state.keysLen; }); } break;
     case 'tbkgrid': state.keysGrid = [24, 12, 6, 8, 3].includes(+v) ? +v : 6; break;

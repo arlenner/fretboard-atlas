@@ -67,9 +67,9 @@ async function armToggle(id){
 function armMon(on){
   const A = armIn, T = tbTab(); if (!A || !T) return; if (!on) { armMonOff(A); render(); return; }
   const L = tbMixGet(T, A.id), a = getAudio(); if (!L || !a) return; const S = {srcs:[], mix:{}, dr:0, au:0};
-  A.chain = {S, inp:tbEngine(a, master, S).out(L, T)}; A.node.connect(A.chain.inp); A.mon = true; render();
+  dspLoad(a); A.chain = {S, inp:tbEngine(a, bus, S).out(L, T)}; A.node.connect(A.chain.inp); A.mon = true; render();
 }
-function armMonOff(A){ if (!A || !A.chain) { if (A) A.mon = false; return; } try { A.node.disconnect(A.chain.inp); const m = A.chain.S.mix[A.id]; if (m) { m.g.disconnect(); if (m.p) m.p.disconnect(); } } catch (e) {} A.chain = null; A.mon = false; }
+function armMonOff(A){ if (!A || !A.chain) { if (A) A.mon = false; return; } try { A.node.disconnect(A.chain.inp); mixKill(A.chain.S.mix); Object.values(A.chain.S.mix).forEach(m => { m.g.disconnect(); if (m.p) m.p.disconnect(); }); } catch (e) {} A.chain = null; A.mon = false; }
 /* the armed track's meter: its input's level (while the tab isn't playing it) */
 let armRaf = 0;
 function armMeter(){

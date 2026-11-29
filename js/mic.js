@@ -690,7 +690,7 @@ async function takeStart(over){
   if (!r.stream) { state.tkErr = r.err; render(); return; }
   state.tkErr = '';
   try {
-    const a = await audioForMic(r.stream), R = {stream:r.stream, chunks:[], nodes:[], mime, owned:null};
+    const a = await audioForMic(r.stream), R = {stream:r.stream, chunks:[], nodes:[], mime, owned:null, latEst:latEst(a, r.stream)};      // (the browser's guess at the delay, for a take onto a track before it's measured)
     let out = r.stream;
     const one = micSide(a, r.stream);      // an interface's input 1 or 2: that side only, in the middle
     if (state.recQ === 'wav' && recOk(a)) {      // lossless: the input's own samples (and the backing, held back by the mic's delay, if it's mixed in)
