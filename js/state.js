@@ -116,7 +116,7 @@ function applySnapshot(o){
   if (!TUNINGS[state.tuning]) state.tuning = 'std';
   state.pins = (Array.isArray(state.pins) ? state.pins : []).filter(p => p && (p.type == null || CHORDS[p.type]));
   state.lane = (Array.isArray(state.lane) ? state.lane : []).filter(it => it && CHORDS[it.type]).slice(0, 32);
-  state.picks = Array.isArray(state.picks) ? state.picks.filter(p => p && p.s >= 0 && p.s < 6 && p.f >= 0 && p.f <= 24) : [];
+  state.picks = Array.isArray(state.picks) ? state.picks.filter(p => p && p.s >= 0 && p.s < TUNINGS[state.tuning].midi.length && p.f >= 0 && p.f <= 24) : [];
   if (!['layers','finder','circle','pins','tab','practice'].includes(state.tab)) state.tab = 'layers';
   fixSub();
   state.circle = Object.assign(clone(DEF.circle), state.circle || {});

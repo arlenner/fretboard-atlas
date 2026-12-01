@@ -111,6 +111,7 @@ const focusOn = () => focusMode && !pvOn();
 function setFocus(on){ focusMode = on; if (on) { side = 'closed'; ['#menu', '#savesMenu'].forEach(id => { $(id).open = false; }); } render(); if (on) scrollTo(0, 0); }
 let circOpen = null;      // the progression whose buttons are showing on the Circle tab
 function renderToolbar(){
+  { const b = $("#brandSub"); if (b) b.textContent = `24 frets · ${nStr()} strings`; }
   document.body.classList.toggle('tips', !!state.tips); $('#tipsBtn').setAttribute('aria-pressed', String(!!state.tips));
   { const b = $('#todayBtn'), live = state.session && !state.session.done; b.dataset.act = live ? 'pvopen' : 'todaygo'; b.textContent = live ? '▶ Practice view' : '▶ Today'; b.title = live ? 'Back to the lesson you are in' : 'Start a ' + (state.lesson.todayMin || 20) + ' minute session'; }
   const pick = state.tab === 'finder';
@@ -154,7 +155,8 @@ function renderBoard(){
   const pinShape = viewPin && viewPin.shape ? viewPin.shape : null;
   const tabDoc = state.tab === 'tab' && !follow && !playPin ? tbDoc() : null, tabCol = tabDoc && !tabDoc.kind ? (tbAt(tabDoc) || {n:[]}).n.filter(q => q.t !== 'x') : null;
   const bass = !!tabDoc && tbIsBass(tabDoc.track) && !pvOn() && !quiz; if (bass) tun = BASS_TUN;      // an instrument track written on a bass: the neck is a bass
-  const NS = tun.length, gauge = bass ? BASS_GAUGE : GAUGE;
+  else if (tabCol && !pvOn() && !quiz) tun = tunOf(tabDoc.track);      // a guitar track: its six strings (the top six of a 7 or 8-string)
+  const NS = tun.length, gauge = bass ? BASS_GAUGE : gaugeOf(NS);
   const kitEl = $('#kit'), drv = !!tabDoc && tabDoc.kind === 'drums' && !pvOn() && !quiz, pkEl = $('#pkbox'), kv = !!tabDoc && tabDoc.kind === 'keys' && !pvOn() && !quiz;
   kitEl.hidden = !drv; pkEl.hidden = !kv; $('#boardScroll').hidden = drv || kv;
   if (kv) { const sc = pkEl.querySelector('#pkeys'), sl = sc ? sc.scrollLeft : null; pkEl.innerHTML = keysBoardHtml(tabDoc.track); const nk = pkEl.querySelector('#pkeys'); if (sl != null) nk.scrollLeft = sl; else { const c4 = nk.querySelector('[data-pk="60"]'); if (c4) nk.scrollLeft = c4.offsetLeft - nk.clientWidth / 2 + 40; } $('#legend').innerHTML = tbTransport(); return; }
@@ -330,9 +332,9 @@ function renderBoard(){
   }
   const posNote = F => {
     const P = state.layers[F.i], who = foci.length > 1 ? layerTitle(P) + ': ' : '';
-    if (isArp(P)) return `<span class="lg-tip">${who || 'Arpeggio: '}${cagedOf(P.pos).n} shape, root on the ${STRING_ORD[P.pos.s || 0]} string, fret ${P.pos.f} · frets ${F.lo}–${F.hi} · ${P.pos.style === 'nps' ? 'sweep' : 'chord shape'}</span>`;
+    if (isArp(P)) return `<span class="lg-tip">${who || 'Arpeggio: '}${cagedOf(P.pos).n} shape, root on the ${strOrd(P.pos.s || 0)} string, fret ${P.pos.f} · frets ${F.lo}–${F.hi} · ${P.pos.style === 'nps' ? 'sweep' : 'chord shape'}</span>`;
     if (F.scale) return `<span class="lg-tip">${who}Position ${scalePositions(P).find(p => p.f === P.pos.f)?.n || ''} · frets ${F.lo}–${F.hi} · ${P.pos.style === 'nps' ? (layerLabels(P).length >= 7 ? '3' : '2') + ' notes per string' : 'box'}</span>`;
-    return `<span class="lg-tip">${who || 'Position: '}root on the ${STRING_ORD[P.pos.s]} string, fret ${P.pos.f}${F.shape ? ' · <b>' + tabText(F.shape) + '</b>' : ' · no playable shape here, showing chord tones'}</span>`;
+    return `<span class="lg-tip">${who || 'Position: '}root on the ${strOrd(P.pos.s)} string, fret ${P.pos.f}${F.shape ? ' · <b>' + tabText(F.shape) + '</b>' : ' · no playable shape here, showing chord tones'}</span>`;
   };
   const nxL = playPin && loop.chords.length > 1 ? loop.chords[(loop.idx + 1) % loop.chords.length] : null;
   $('#legend').innerHTML = playPin
@@ -464,7 +466,7 @@ function layerCard(L, i){
   // on a phone only one section of the card is open at a time; a line of buttons shows what each is set to
   const secOpen = (state.secOpen || {})[L.id] !== undefined ? state.secOpen[L.id] : i === 0 ? 'root' : 'type';
   const sec = k => `<div class="sec${secOpen === k ? ' open' : ''}" data-sec="${k}">`;
-  const posT = !L.pos ? 'whole neck' : L.kind === 'chord' ? `${STRING_ORD[L.pos.s]} · ${L.pos.f}` : isArp(L) ? `${cagedOf(L.pos).n} shape` : `fret ${L.pos.f}`;
+  const posT = !L.pos ? 'whole neck' : L.kind === 'chord' ? `${strOrd(L.pos.s)} · ${L.pos.f}` : isArp(L) ? `${cagedOf(L.pos).n} shape` : `fret ${L.pos.f}`;
   if (L.kind !== 'notes') {
     const typeT = L.kind === 'chord' ? CHORDS[L.type].sym || 'major' : L.kind === 'scale' ? (SCALES[L.type].arp ? (CHORDS[SCALES[L.type].chord].sym || 'major') + ' arp' : SCALES[L.type].short || SCALES[L.type].name) : '';
     const tabs = [['root', 'Root', pn(rn)], L.kind === 'intervals' ? null : ['type', 'Type', typeT],
@@ -489,14 +491,14 @@ function layerCard(L, i){
       ${ps.map(p => {
         const ok = !!findVoicing(L.root, L.type, p.s, p.f, no5Of(L));
         const on = L.pos && p.s === L.pos.s && p.f === L.pos.f;
-        return `<button type="button" class="chip${on ? ' sel' : ''}" data-act="pos" data-i="${i}" data-s="${p.s}" data-f="${p.f}"${ok ? '' : ' disabled title="No playable shape with every chord tone here"'} aria-label="Root on the ${STRING_ORD[p.s]} string, fret ${p.f}">${STRING_ORD[p.s]} · ${p.f}</button>`;
+        return `<button type="button" class="chip${on ? ' sel' : ''}" data-act="pos" data-i="${i}" data-s="${p.s}" data-f="${p.f}"${ok ? '' : ' disabled title="No playable shape with every chord tone here"'} aria-label="Root on the ${strOrd(p.s)} string, fret ${p.f}">${strOrd(p.s)} · ${p.f}</button>`;
       }).join('')}</div>`, false, 'insec')}</div>`;
     if (L.pos) {
       const v = voicingFor(L);
       h += v && v.shape
         ? `<div class="voicing">${diagram({shape:v.shape, root:L.root, type:L.type, tuning:state.tuning})}
             <div class="vinfo"><span class="tabtxt">${tabText(v.shape)}</span>
-              <span class="info">Root on the ${STRING_ORD[L.pos.s]} string at fret ${L.pos.f}. ${!L.visible ? '' : state.layers.filter(x => x.visible).length > 1 ? 'This layer shows only these notes; other layers are shown smaller behind them.' : 'Other chord tones in this position are shown smaller.'}</span>
+              <span class="info">Root on the ${strOrd(L.pos.s)} string at fret ${L.pos.f}. ${!L.visible ? '' : state.layers.filter(x => x.visible).length > 1 ? 'This layer shows only these notes; other layers are shown smaller behind them.' : 'Other chord tones in this position are shown smaller.'}</span>
               <div class="row"><button type="button" class="btn" data-act="vplay" data-i="${i}">▶ Play</button><button type="button" class="btn" data-act="vpin" data-i="${i}">Pin this voicing</button></div></div></div>`
         : `<div class="info">No playable shape has every chord tone with the root here, so the neck shows the chord tones around fret ${L.pos.f} instead.</div>`;
     }
@@ -523,20 +525,20 @@ function layerCard(L, i){
         <button type="button" class="ib" data-act="sposstep" data-i="${i}" data-v="-1" aria-label="Previous position"${at <= 0 ? ' disabled' : ''}>◀</button>
         <button type="button" class="ib" data-act="sposstep" data-i="${i}" data-v="1" aria-label="Next position"${at >= ps.length - 1 ? ' disabled' : ''}>▶</button>
         ${ps.map(p => arp
-          ? `<button type="button" class="chip${same(p) ? ' sel' : ''}" data-act="spos" data-i="${i}" data-s="${p.s}" data-f="${p.f}" data-d="${p.d}" aria-label="${p.cag} shape, root on the ${STRING_ORD[p.s]} string at fret ${p.f}, frets ${p.lo} to ${p.hi}" title="Root on the ${STRING_ORD[p.s]} string, fret ${p.f}">${p.cag} · ${p.lo}–${p.hi}</button>`
+          ? `<button type="button" class="chip${same(p) ? ' sel' : ''}" data-act="spos" data-i="${i}" data-s="${p.s}" data-f="${p.f}" data-d="${p.d}" aria-label="${p.cag} shape, root on the ${strOrd(p.s)} string at fret ${p.f}, frets ${p.lo} to ${p.hi}" title="Root on the ${strOrd(p.s)} string, fret ${p.f}">${p.cag} · ${p.lo}–${p.hi}</button>`
           : `<button type="button" class="chip${same(p) ? ' sel' : ''}" data-act="spos" data-i="${i}" data-s="0" data-f="${p.f}" aria-label="Position ${p.n}, starting on the ${pl(p.label)} at fret ${p.f}" title="Starts on ${pl(p.label)} (${pn(spell(rn, p.label))})">P${p.n} · ${p.f}</button>`).join('')}</div>`, false, 'insec')}</div>`;
       if (L.pos) {
         const fp = scalePosFor(L), cur = ps.find(same);
         const where = arp
-          ? `${cagedOf(L.pos).n} shape of ${pn(rn)}${CHORDS[SCALES[L.type].chord].sym}: root on the ${STRING_ORD[L.pos.s || 0]} string at fret ${L.pos.f}`
-          : cur ? `Position ${cur.n} starts on the ${pl(cur.label)} (${pn(spell(rn, cur.label))}) at fret ${cur.f} on the low E string` : '';
+          ? `${cagedOf(L.pos).n} shape of ${pn(rn)}${CHORDS[SCALES[L.type].chord].sym}: root on the ${strOrd(L.pos.s || 0)} string at fret ${L.pos.f}`
+          : cur ? `Position ${cur.n} starts on the ${pl(cur.label)} (${pn(spell(rn, cur.label))}) at fret ${cur.f} on the low ${pn(noteName(mod(tunNow()[0])))} string` : '';
         h += `<div class="voicing"><div class="vinfo">
             <div class="row"><div class="seg">
               <button type="button" data-act="sstyle" data-i="${i}" data-v="box" aria-pressed="${L.pos.style !== 'nps'}">${arp ? 'Shape (all chord tones)' : 'Box'}</button>
               <button type="button" data-act="sstyle" data-i="${i}" data-v="nps" aria-pressed="${L.pos.style === 'nps'}">${arp ? 'Sweep' : per + ' notes per string'}</button></div>
               </div>
             ${scalePlayHtml(i, L, arp)}
-            <span class="info tip">${where} · frets ${fp.lo}–${fp.hi} · ${fp.shape.length} notes. ${arp ? 'Tap a root on the 6th, 5th or 4th string to move the shape there.' :'Tap a scale note on the low E string to move here.'}</span>
+            <span class="info tip">${where} · frets ${fp.lo}–${fp.hi} · ${fp.shape.length} notes. ${arp ? 'Tap a root on the ${strOrd(loStr())}, ${strOrd(loStr() + 1)} or ${strOrd(loStr() + 2)} string to move the shape there.' :'Tap a scale note on the low E string to move here.'}</span>
           </div></div>`;
       }
     }

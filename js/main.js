@@ -81,7 +81,7 @@ board.addEventListener('click', e => {
   if (pvOn() || (guide && state.tab === 'practice') || (state.tab !== 'finder' && (followView() || loopShape()))) { pluck(midi); return; }     // practicing: tapping the neck only sounds the note
   if (heatOn) {     // the heatmap view explains a fret instead of changing the root
     const b = quizAgg(state.heatFam || 'all').cells.get(s + ':' + f);
-    toast(b ? `${STRING_ORD[s]} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(pc))} · ${b.ok} of ${b.n} right${b.ms.length ? ` · avg ${(median(b.ms) / 1000).toFixed(1)} s` : ''}` : `${STRING_ORD[s]} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(pc))} · no answers here yet`);
+    toast(b ? `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(pc))} · ${b.ok} of ${b.n} right${b.ms.length ? ` · avg ${(median(b.ms) / 1000).toFixed(1)} s` : ''}` : `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(pc))} · no answers here yet`);
     pluck(midi); return;
   }
   if (state.tab === 'finder') {
@@ -136,7 +136,7 @@ $('#setRecQ').addEventListener('change', e => { state.recQ = e.target.value; sav
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) navigator.mediaDevices.addEventListener('devicechange', () => micListFill());      // plugged in or out
 micListFill();
 gsndSel.addEventListener('change', () => { state.gsnd = gsndSel.value; save(); const v = state.gsnd; Promise.resolve(gsLoad(v)).then(() => strumMidis(TUNINGS[state.tuning].midi.map((m, s) => m + [0, 2, 2, 1, 0, 0][s]), .035, true)); render(); });      // an E chord, in the new sound
-tuningSel.addEventListener('change', () => { state.tuning = tuningSel.value; state.tap = null; state.layers.forEach(adjustPos); render(); });
+tuningSel.addEventListener('change', () => { state.tuning = tuningSel.value; state.tap = null; state.picks = state.picks.filter(p => p.s < nStr()); state.layers.forEach(adjustPos); gsLowLoad(); render(); });
 $('#setPref').addEventListener('change', e => { state.pref = e.target.value; render(); });
 $('#setExt').addEventListener('change', e => { state.extNames = e.target.value; render(); });
 $('#setFlip').addEventListener('change', e => { state.flip = e.target.checked; render(); });

@@ -16,7 +16,7 @@ function getAudio(){
     master.threshold.value = -10; master.ratio.value = 4;
     bus = ac.createGain(); bus.connect(ac.destination);
     master.connect(bus);
-    setTimeout(() => gsLoad(gsNow()), 0);      // the guitar's recordings, ready by the time it's played much
+    setTimeout(() => { gsLoad(gsNow()); gsLowLoad(); }, 0);      // the guitar's recordings, ready by the time it's played much
   }
   return ac;
 }
@@ -117,8 +117,12 @@ function gsTrim(a, buf){
   return out;
 }
 const GS_PEAK = 0.42;      // about as loud as the synthesized string
+function gsLowLoad(){ if (ac && gsLowOf(TUNINGS[state.tuning].midi[0], gsNow())) gsLoad(GS_LOW); }      // a neck that goes that low: the bass's recordings too
 /* what to play for a note: {b:buffer, r:playback rate} */
+const GS_LOW = 'finger';      // under a guitar sound's lowest recording (an 8-string's low E and B): the bass's, not a guitar note slowed down
+const gsLowOf = (midi, id) => { const S = GSND[id]; return !!(S && S.k && !S.bass && midi < S.k[0] - 2); };
 function gsVoice(midi, id){
+  if (gsLowOf(midi, id)) id = GS_LOW;
   const S = GSND[id], B = S && S.k && gsBuf[id];
   if (!B) { if (S && S.k) gsLoad(id); const b = makeBuf(midi); return {b, r:b.rate}; }
   const k = S.k.reduce((x, y) => Math.abs(y - midi) < Math.abs(x - midi) ? y : x);
@@ -204,7 +208,7 @@ function phraseTry(L, salt){
   const tun = TUNINGS[state.tuning].midi, labels = layerLabels(L), pcs = labels.map(l => mod(L.root + semi(l)));
   const rnd = seeded([P.tech, P.pluck, P.n, L.root, L.type, fp.lo, c.per, state.tuning].join('|') + (salt ? '|' + salt : '')), pick = a => a[Math.floor(rnd() * a.length)];
   for (let i = 0; i < 5; i++) rnd();
-  const win = []; for (let s = 0; s < 6; s++) for (let f = Math.max(1, fp.lo); f <= fp.hi; f++) { const m = tun[s] + f; if (pcs.includes(mod(m))) win.push({s, f, m}); }
+  const win = []; for (let s = 0; s < tun.length; s++) for (let f = Math.max(1, fp.lo); f <= fp.hi; f++) { const m = tun[s] + f; if (pcs.includes(mod(m))) win.push({s, f, m}); }
   win.sort((a, b) => a.m - b.m || a.s - b.s);
   const open = tun.map((m, s) => ({s, f:0, m})).filter(n => pcs.includes(mod(n.m)));
   let src = P.pluck, note = '';

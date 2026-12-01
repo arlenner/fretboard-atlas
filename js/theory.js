@@ -195,13 +195,23 @@ const TUNINGS = {
   dadgad:{name:'DADGAD', midi:[38,45,50,55,57,62]},
   openG:{name:'Open G  D G D G B D', midi:[38,43,50,55,59,62]},
   openD:{name:'Open D  D A D F♯ A D', midi:[38,45,50,54,57,62]},
-  openE:{name:'Open E  E B E G♯ B E', midi:[40,47,52,56,59,64]}
+  openE:{name:'Open E  E B E G♯ B E', midi:[40,47,52,56,59,64]},
+  // extended range: the top six are a six-string tuning (standard, or D standard), with lower strings under them
+  s7:{name:'7-string  B E A D G B E', midi:[35,40,45,50,55,59,64]},
+  s8:{name:'8-string  F♯ B E A D G B E', midi:[30,35,40,45,50,55,59,64]},
+  s8e:{name:'8-string, low E  E B E A D G B E', midi:[28,35,40,45,50,55,59,64]},
+  s8bass:{name:'8-string, bass style  E A D G C F A D', midi:[28,33,38,43,48,53,57,62]}
 };
 const GAUGE = [3.2, 2.7, 2.2, 1.8, 1.35, 1.05];
+const gaugeOf = n => n > 6 ? [4.6, 4.1, 3.6].slice(9 - n).concat(GAUGE) : GAUGE;      // thicker strings under the six
+/* the neck you play: how many strings, and the first of the six a guitar shape sits on (2 on an 8-string) */
+const tunNow = () => TUNINGS[state.tuning].midi, nStr = () => tunNow().length, loStr = () => Math.max(0, nStr() - 6);
+/* a string's name by its number from the top: 1st … 8th */
+const strOrd = (s, n = nStr()) => { const k = n - s; return k + (k === 1 ? 'st' : k === 2 ? 'nd' : k === 3 ? 'rd' : 'th'); };
 /* a bass neck (E A D G, an octave under the guitar's low strings), for an instrument track written on one */
 const BASS_TUN = [28, 33, 38, 43], BASS_GAUGE = [5, 4.3, 3.6, 2.9];
 const tbIsBass = tr => !!tr && (tr.kind === 'wam' || tr.kind === 'gtr') && tr.rep === 'bass';
-const tunOf = tr => tbIsBass(tr) ? BASS_TUN : TUNINGS[state.tuning].midi;      // the strings a track is written on
+const tunOf = tr => tbIsBass(tr) ? BASS_TUN : TUNINGS[state.tuning].midi.slice(-6);      // the strings a track is written on (on a 7 or 8-string, a guitar track has the top six)
 /* the built-in sounds for a neck: k, the MIDI notes recorded (files sounds/<id>/<k>.flac); c, how sharp a recording is, in cents (measured), taken off */
 const GSND = {
   clean:{name:'Clean electric', k:[36, 41, 45, 48, 52, 55, 59, 64, 67, 71, 74, 80, 85], c:{45:18}},
@@ -212,6 +222,6 @@ const GSND = {
   pick:{name:'Pick bass', bass:true, k:[28, 30, 32, 34, 36, 38, 40], c:{28:12, 30:17, 32:10, 34:7}},
   bstring:{name:'Synth string', bass:true}
 };
-const strRows = n => n === 4 ? [3, 2, 1, 0] : [5, 4, 3, 2, 1, 0];      // top to bottom on the tab
+const strRows = n => Array.from({length:n}, (_, k) => n - 1 - k);      // top to bottom on the tab
 const INLAY = [3,5,7,9,15,17,19,21], DOUBLE = [12,24];
 

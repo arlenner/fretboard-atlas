@@ -15,11 +15,11 @@ function itemSub(it){
   if (it.kind === 'quiz') return `Fretboard quiz · frets ${QUIZ_RANGES[state.quizCfg.range].join('–')} · questions keep coming until time is up`;
   if (it.kind === 'scale') {
     if (!it.pos) return 'Scale · whole neck';
-    if (SCALES[it.type].arp) return `${cagedOf(it.pos).n} shape, root on the ${STRING_ORD[it.pos.s || 0]} string, fret ${it.pos.f} · ${it.pos.style === 'nps' ? 'sweep' : 'chord shape'}`;
+    if (SCALES[it.type].arp) return `${cagedOf(it.pos).n} shape, root on the ${strOrd(it.pos.s || 0)} string, fret ${it.pos.f} · ${it.pos.style === 'nps' ? 'sweep' : 'chord shape'}`;
     const p = scalePositions(itemLike(it)).find(z => z.f === it.pos.f);
     return `Position ${p ? p.n : ''} at fret ${it.pos.f} · ${it.pos.style === 'nps' ? (SCALES[it.type].labels.length >= 7 ? '3' : '2') + ' notes per string' : 'box'}`;
   }
-  return CHORDS[it.type].name + (it.pos ? ` · root on the ${STRING_ORD[it.pos.s]} string, fret ${it.pos.f}` : ' · whole neck');
+  return CHORDS[it.type].name + (it.pos ? ` · root on the ${strOrd(it.pos.s)} string, fret ${it.pos.f}` : ' · whole neck');
 }
 function rollItem(cfg, avoid){
   for (let tries = 0; tries < 25; tries++) {
@@ -392,7 +392,7 @@ function renderPractice(){
       return `<div class="wrow"><b>${nameOf(k)}</b><span class="bar"><i style="width:${acc}%; background:${col}"></i></span><small>${acc}% · ${b.n}${b.ms.length ? ` · ${(median(b.ms) / 1000).toFixed(1)} s` : ''}</small></div>`; }).join('');
   const groups = [
     ['Notes', weakList(ag.pcs, pc => pn(noteName(pc)))],
-    ['Strings', weakList(ag.strings, s => `${STRING_ORD[s]} string (${pn(noteName(TUNINGS[state.tuning].midi[s]))})`)],
+    ['Strings', weakList(ag.strings, s => `${strOrd(s)} string (${pn(noteName(TUNINGS[state.tuning].midi[s]))})`)],
     ['Fret zones', weakList(ag.zones, z => ZONES[z] ? ZONES[z][2] : '?', 4)],
     ['Intervals', weakList(ag.ivs, iv => `${ivLabel(iv)} · ${intervalName(iv)}`)],
     ['Chord types', weakList(ag.chords, ci => EAR_CHORDS[ci][1])]
@@ -411,7 +411,7 @@ function renderPractice(){
       ${answers.length ? `<button type="button" class="btn" data-act="wclear">${heatArmed ? 'Tap again to reset quiz stats' : 'Reset quiz stats'}</button>` : ''}</div>
   </div>`;
   // tuner
-  const tunStr = TUNINGS[state.tuning].midi.map((m, s) => `<button type="button" class="chip" data-act="tunref" data-s="${s}" title="Play the ${STRING_ORD[s]} string reference">${pn(noteName(mod(m)))}<small style="opacity:.6">${Math.floor(m / 12) - 1}</small></button>`).join('');
+  const tunStr = TUNINGS[state.tuning].midi.map((m, s) => `<button type="button" class="chip" data-act="tunref" data-s="${s}" title="Play the ${strOrd(s)} string reference">${pn(noteName(mod(m)))}<small style="opacity:.6">${Math.floor(m / 12) - 1}</small></button>`).join('');
   const tunerCard = `<div class="card">
     <div class="row" style="justify-content:space-between"><b>Tuner</b><span class="info">${TUNINGS[state.tuning].name.split('  ')[0]} · A = 440 Hz</span></div>
     <div class="tview idle" id="tunerView"></div>

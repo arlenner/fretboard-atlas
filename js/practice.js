@@ -155,7 +155,7 @@ const quizIvs = () => { const v = (quiz && quiz.ivs) || state.quizCfg.ivs; retur
 let quiz = null;
 const qCells = () => {
   const [lo, hi] = QUIZ_RANGES[quiz.range], out = [];
-  for (let s = 0; s < 6; s++) for (let f = lo; f <= hi; f++) out.push({s, f});
+  for (let s = 0; s < nStr(); s++) for (let f = lo; f <= hi; f++) out.push({s, f});
   return out;
 };
 const qPc = c => mod(TUNINGS[state.tuning].midi[c.s] + c.f);

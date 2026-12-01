@@ -121,7 +121,8 @@ function detectPitch(buf, sr){
   let rms = 0; for (let i = 0; i < n; i++) rms += buf[i] * buf[i];
   rms = Math.sqrt(rms / n);
   if (rms < 0.003) return null;                                   // too quiet: no reading rather than a guess
-  const minTau = Math.floor(sr / 1400), maxTau = Math.min(Math.floor(sr / 60), Math.floor(n / 2));
+  const lowHz = Math.min(60, 440 * Math.pow(2, (tunNow()[0] - 69) / 12) * 0.85);      // down to the lowest string, with room to tune up to it (an 8-string's low E is 41 Hz)
+  const minTau = Math.floor(sr / 1400), maxTau = Math.min(Math.floor(sr / lowHz), Math.floor(n / 2));
   const W = n - maxTau, d = new Float32Array(maxTau + 1);
   for (let tau = 1; tau <= maxTau; tau++) {
     let sum = 0; for (let i = 0; i < W; i++) { const x = buf[i] - buf[i + tau]; sum += x * x; }
@@ -249,7 +250,7 @@ function tunerPaint(){
   const pos = 50 + Math.max(-50, Math.min(50, r.cents));
   const sNote = TUNINGS[state.tuning].midi[r.s];
   const hint = Math.abs(r.strCents) <= 300
-    ? `${STRING_ORD[r.s]} string ${pn(noteName(mod(sNote)))} · ${Math.abs(r.strCents) <= 5 ? 'in tune' : Math.abs(r.strCents) + ' cents ' + (r.strCents < 0 ? 'flat, tune up' : 'sharp, tune down')}`
+    ? `${strOrd(r.s)} string ${pn(noteName(mod(sNote)))} · ${Math.abs(r.strCents) <= 5 ? 'in tune' : Math.abs(r.strCents) + ' cents ' + (r.strCents < 0 ? 'flat, tune up' : 'sharp, tune down')}`
     : 'Not near an open string of this tuning';
   el.className = 'tview' + (ok ? ' ok' : Math.abs(r.cents) <= 10 ? ' near' : '');
   el.innerHTML = `<span class="tnote">${pn(noteName(mod(r.midi)))}<small>${Math.floor(r.midi / 12) - 1}</small></span>
