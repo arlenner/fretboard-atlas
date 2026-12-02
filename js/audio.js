@@ -138,14 +138,35 @@ function pluckAt(midi, when, gain = 0.32){
   src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = gain; src.connect(g); g.connect(master);
   src.start(Math.max(when, a.currentTime));
 }
-function pluck(midi, delay = 0, force, snd, dest){
+/* previews (a quiz question, a strummed chord, a progression) cut the one before them, so old notes don't ring into new ones */
+let pvGroup = null, pvSink = null;
+function voiceCut(src, g, t){
+  try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.04); src.stop(t + 0.05); } catch (e) {}
+}
+function previewCut(){
+  const G = pvGroup; pvGroup = null; if (!G) return;
+  G.dead = true; const t = G.a.currentTime; G.v.splice(0).forEach(([src, g]) => voiceCut(src, g, t));
+}
+function preview(fn){
+  if (pvSink) return fn();      // already inside one: same group
+  previewCut();
+  const a = getAudio(); if (!a) return fn();
+  pvSink = pvGroup = {a, v:[], dead:false};
+  try { return fn(); } finally { pvSink = null; }
+}
+function pluck(midi, delay = 0, force, snd, dest, dur){
   if (!state.sound && !force) return;
   try {
     const a = getAudio(); if (!a) return;
+    const G = pvSink;
     const play = () => {
+      if (G && (G.dead || G.a !== a)) return;
       const src = a.createBufferSource(), g = a.createGain(), v = gsVoice(midi, snd || gsNow());
       src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = 0.32; src.connect(g); g.connect(typeof dest === 'function' ? dest() || master : dest || master);
-      src.start(a.currentTime + delay + 0.005);
+      const t0 = a.currentTime + delay + 0.005;
+      src.start(t0);
+      if (dur) voiceCut(src, g, t0 + dur);      // let go when the next chord comes in
+      if (G) { G.v.push([src, g]); src.onended = () => { const i = G.v.findIndex(x => x[0] === src); if (i >= 0) G.v.splice(i, 1); }; }
     };
     // never queue notes on a suspended context: they would all fire at once when it wakes up
     if (a.state === 'running') play();
@@ -529,6 +550,8 @@ function scalePlayHtml(i, L, arp){
     ${p.adj}
     ${fold('phfav', 'Favorites', phrFavs.length || '', `<div class="phfavs">${phrFavHtml(L, i)}</div>`)}</div>`);
   return `<div class="splay">${s.top}${s.adj}</div>${phUi}`;
-}function strumMidis(midis, gap = .035, force){ midis.slice().sort((a, b) => a - b).forEach((m, k) => pluck(m, k * gap, force)); }
+}function strumMidis(midis, gap = .035, force){ preview(() => midis.slice().sort((a, b) => a - b).forEach((m, k) => pluck(m, k * gap, force))); }
+/* chords one after another, each let go as the next comes in */
+function chordSeq(list, step = .9){ preview(() => list.forEach((ms, k) => ms.slice().sort((a, b) => a - b).forEach((m, j) => pluck(m, k * step + j * .03, true, null, null, k < list.length - 1 ? step - j * .03 : 0)))); }
 function chordMidis(rootPc, type){ const base = 48 + mod(rootPc); return CHORDS[type].labels.map(l => base + lab(l).semi); }
 

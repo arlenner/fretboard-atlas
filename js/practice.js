@@ -140,7 +140,8 @@ const QUIZ_TYPES = {
 };
 const EAR_CHORDS = [['maj','Major'], ['min','Minor'], ['7','Dominant 7'], ['maj7','Major 7'], ['m7','Minor 7'], ['m7b5','Half-dim'], ['dim','Diminished'], ['aug','Augmented']];
 /* play the current ear question (always audible, even with tap sounds muted) */
-function quizPlay(){
+function quizPlay(){ preview(quizPlayNow); }
+function quizPlayNow(){
   const q = quiz && quiz.q; if (!q) return;
   const tun = TUNINGS[state.tuning].midi;
   if (quiz.type === 'ear-interval') { pluck(q.rootMidi, 0, true); pluck(q.rootMidi + q.iv, 0.75, true); }

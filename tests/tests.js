@@ -3233,6 +3233,29 @@
     set(t0); S.layers[0] = JSON.parse(L0); tab('layers');
     eq('back on six', qa('#board .cell[data-f="0"]').length, 6);
   });
+  run('a new question or chord cuts the old one', () => {
+    const F = window.fretboardAtlas, A = window.__audio, S = () => F.state; S().tuning = 'std';
+    const since = n => A.starts.slice(n);
+    quizStart({type:'ear-interval'});
+    let n = A.starts.length; quizPlay(); const first = since(n);
+    eq('an interval plays two notes', first.length, 2);
+    eq('they ring on their own', first.every(e => e.stop === undefined), true);
+    n = A.starts.length; quizPlay();
+    eq('hearing it again stops both old notes', first.every(e => e.stop !== undefined && e.stop <= getAudio().currentTime + 0.1), true);
+    const second = since(n); quizNext(); quizPlay();
+    eq('the next question stops the last one', second.every(e => e.stop !== undefined), true);
+    quizStart({type:'ear-chord'});
+    n = A.starts.length; quizPlay(); const ch = since(n); quizPlay();
+    eq('a chord question: the old chord stops', ch.length >= 3 && ch.every(e => e.stop !== undefined), true);
+    quizEnd(true);
+    n = A.starts.length; strumMidis([48, 52, 55], .03, true); const s1 = since(n); strumMidis([50, 53, 57], .03, true);
+    eq('a strummed chord cuts the one before', s1.every(e => e.stop !== undefined), true);
+    n = A.starts.length; chordSeq([[48, 52, 55], [53, 57, 60]], .9); const seq = since(n);
+    eq('a progression: each chord lets go as the next comes in', seq.slice(0, 3).every(e => Math.abs(e.stop - 0.05 - seq[3].when) < 0.06), true);
+    eq('the last chord rings', seq.slice(3).every(e => e.stop === undefined), true);
+    n = A.starts.length; pluck(60, 0, true); const tapNote = since(n); strumMidis([48, 52, 55], .03, true);
+    eq('a tapped note is not part of it', tapNote[0].stop, undefined);
+  });
   run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
     let a0 = getAudio(); tap(); eq('a working engine is kept', ac, a0);

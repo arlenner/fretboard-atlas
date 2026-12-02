@@ -265,8 +265,8 @@ panel.addEventListener('click', e => {
       else if (state.layers.length < 4) state.layers.push({id:state.nextId++, kind:'scale', root:r, type:t, hidden:[], notes:[], visible:true, color:nextColor(), fit:L.id});
       else { toast('Four layers already. Remove an overlay to see a scale on the neck.'); return; }
       // the chord, then the scale over it
-      strumMidis(chordMidis(L.root, L.type), .035, true);
-      { let m0 = 60 + L.root + mod(r - L.root); SCALES[t].labels.concat('8').forEach((l, k) => pluck(m0 + (l === '8' ? 12 : semi(l)), .6 + k * .17, true)); }
+      preview(() => { strumMidis(chordMidis(L.root, L.type), .035, true);
+        let m0 = 60 + L.root + mod(r - L.root); SCALES[t].labels.concat('8').forEach((l, k) => pluck(m0 + (l === '8' ? 12 : semi(l)), .6 + k * .17, true)); });
       break;
     }
     case 'overclear': state.layers = state.layers.filter(x => !(x.kind === 'scale' && x.fit === L.id)); break;
@@ -328,7 +328,7 @@ panel.addEventListener('click', e => {
     case 'croll': state.circle.roll = rollProgression(state.circle.minor, state.circle.spice || 'color', state.circle.sevenths); {
       render();
       const p = PROG_LIST[state.circle.minor ? 'minor' : 'major'].length;
-      progCache[p] && progCache[p].forEach((ch, k) => chordMidis(ch.root, ch.type).forEach((m, j) => pluck(m, k * .9 + j * .03, true)));   // hear it right away
+      progCache[p] && chordSeq(progCache[p].map(ch => chordMidis(ch.root, ch.type)));   // hear it right away
       return; }
     case 'cchord':
       strumMidis(chordMidis(+b.dataset.r, b.dataset.t));
@@ -379,7 +379,7 @@ panel.addEventListener('click', e => {
       break;
     }
     case 'pinplay': { const p = state.pins.find(z => z.id === +b.dataset.id); if (p) strumMidis(pinMidis(p), .035, true); return; }
-    case 'pinplayall': state.pins.forEach((p, k) => pinMidis(p).slice().sort((a, c) => a - c).forEach((m, j) => pluck(m, k * 0.9 + j * 0.03, true))); return;
+    case 'pinplayall': chordSeq(state.pins.map(pinMidis)); return;
     case 'pinmove': {
       const k = state.pins.findIndex(z => z.id === +b.dataset.id), to = k + +v;
       if (k < 0 || to < 0 || to >= state.pins.length) return;
@@ -402,7 +402,7 @@ panel.addEventListener('click', e => {
     }
     case 'pinuncompare': state.compare = null; break;
     case 'cscale': loadMain('scale', +b.dataset.r, b.dataset.t); return;
-    case 'prog': progCache[+b.dataset.p].forEach((c, k) => chordMidis(c.root, c.type).forEach((m, j) => pluck(m, k * .9 + j * .03, true))); return;
+    case 'prog': chordSeq(progCache[+b.dataset.p].map(c => chordMidis(c.root, c.type))); return;
     default: return;
   }
   render();
