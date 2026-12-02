@@ -1102,7 +1102,7 @@
     eq('root marked', !!q(`.cell[data-s="${fq.root.s}"][data-f="${fq.root.f}"] .dot.root`), true);
     eq('targets within 4 frets of the root', fq.targets.every(c => Math.abs(c.f - fq.root.f) <= 4), true);
     eq('targets are the asked interval', fq.targets.every(c => (pcAt(c.s, c.f) - fq.rpc + 12) % 12 === fq.iv), true);
-    has('core interval pool by default', '3 4 5 7 9 10 11', String(fq.iv));
+    eq('core interval pool by default', [2, 3, 4, 5, 7, 9, 10, 11].includes(fq.iv), true);
     cell(fq.targets[0].s, fq.targets[0].f);
     eq('interval found', Q().ok, 1);
     click('[data-act="qstop"]');
@@ -3273,7 +3273,8 @@
     n = A.starts.length; quizPlay(); const ch = since(n); quizPlay();
     eq('a chord question: the old chord stops', ch.length >= 3 && ch.every(e => e.stop !== undefined), true);
     quizStart({type:'find-interval'}); S().sound = true;
-    { const q0 = F.quiz.q; n = A.starts.length; quizTap(q0.root.s, q0.root.f === 0 ? 1 : 0); quizTap(q0.root.s, q0.root.f === 0 ? 2 : 1); const t2 = since(n);
+    { const q0 = F.quiz.q, miss = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].filter(f => f !== q0.root.f && !q0.targets.some(c => c.s === q0.root.s && c.f === f));      // wrong answers: the question stays
+      n = A.starts.length; quizTap(q0.root.s, miss[0]); quizTap(q0.root.s, miss[1]); const t2 = since(n);
       eq('find the interval: a second tap cuts the first', t2.length === 2 && t2[0].stop !== undefined && t2[1].stop === undefined, true); }
     quizEnd(true);
     n = A.starts.length; strumMidis([48, 52, 55], .03, true); const s1 = since(n); strumMidis([50, 53, 57], .03, true);
@@ -3352,7 +3353,48 @@
     eq('and keeps nothing of it', takes.length - tk0, 3);
     eq('the kinds it takes', ['x.wav', 'x.aiff', 'x.mp3', 'x.m4a', 'x.flac', 'x.ogg', 'x.txt'].map(n => A.aimp.aimpOk({name:n, type:''}) ? 1 : 0).join(''), '1111110');
     takes.splice(tk0); A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
-  });  run('sound that got stuck comes back on the next tap', () => {
+  });  run('feel: swing, humanize, quantize', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab(), Fe = A.feel;
+    eq('straight: every tick where it was', [0, 6, 12, 18, 24].map(t => Fe.feelSwing(t, 12, 0.5)).join(), '0,6,12,18,24');
+    eq('swing 67% on 8ths: the off-beat 8th a triplet late, the beats untouched', [0, 12, 24, 36].map(t => +Fe.feelSwing(t, 12, 0.67).toFixed(2)).join(), '0,16.08,24,40.08');
+    eq('swing on 16ths: the second 16th of each pair', [0, 6, 12].map(t => +Fe.feelSwing(t, 6, 0.6).toFixed(2)).join(), '0,7.2,12');
+    const at = t => t * 0.01, L = {id:5, feel:{hu:10}}, h = Fe.feelAt(L, at);
+    const offs = [0, 24, 48, 72, 96, 120].map(t => +(h(t, 60) - at(t)).toFixed(4));
+    eq('humanize: each start a little early or late, within ±10 ms', offs.every(x => Math.abs(x) <= 0.01) && new Set(offs).size > 3, true);
+    eq('the same every time it plays', JSON.stringify(offs), JSON.stringify([0, 24, 48, 72, 96, 120].map(t => +(h(t, 60) - at(t)).toFixed(4))));
+    eq('a note’s end isn’t moved', h(30), at(30));
+    eq('no feel: the plain clock', Fe.feelAt({id:1}, at), at);
+    eq('velocity humanize: within ±16', [0, 6, 12, 18, 24, 30].map(t => Fe.feelVel({id:3, feel:{hv:16}}, [t, 6, 60, 100])).every(v => v >= 84 && v <= 116 && v !== undefined), true);
+    // on a keys track: the Feel controls, played by the engine, saved
+    tab('tab'); click('[data-act="tbnew"]'); click('[data-act="tbaddtrack"][data-v="keys"]'); const kt = TT().tracks.find(x => x.kind === 'keys');
+    has('a Feel panel', txt('.tbx'), 'Feel'); click('[data-act="tbfeel"][data-e="sw"][data-v="67"]');
+    eq('swing 67% set on the track', JSON.stringify(kt.feel), '{"sw":67}');
+    has('its summary says so', txt('.tbx'), 'swing 67% on 8ths');
+    A.tbDoc().track.notes = [[0, 12, 60, 100], [12, 12, 62, 100], [24, 12, 64, 100]];
+    const seen = [], kv0 = window.keysVoice; window.keysVoice = (a, d, snd, p, when) => seen.push(+(when).toFixed(4));
+    try { const o = new OfflineAudioContext(1, 4410, 44100); A.tbEngine(o, o.destination, {srcs:[], mix:{}, dr:0, au:0}).pass(TT(), null, 0, t => t * 0.01, 0.01, 96, {}); } finally { window.keysVoice = kv0; }
+    eq('it plays swung: the off-beat 8th late', seen.join(), '0,0.1608,0.24');
+    eq('the notes themselves don’t move', JSON.stringify(A.tbDoc().track.notes.map(n => n[0])), '[0,12,24]');
+    eq('kept when saved', JSON.stringify(A.tbClean(JSON.parse(JSON.stringify(TT()))).tracks.find(x => x.kind === 'keys').feel), '{"sw":67}');
+    click('[data-act="tbfeel"][data-e="sw"][data-v="50"]'); eq('Straight takes it off', kt.feel, undefined);
+    eq('what isn’t a feel isn’t kept', JSON.stringify(A.tbClean({cols:[], gfeel:{sw:99, hu:-3, g:7}, tracks:[{id:9, kind:'keys', feel:{sw:58, g:6, hu:8, x:1}}]}).tracks[0].feel) + ' ' + A.tbClean({cols:[], gfeel:{sw:99}}).gfeel, '{"sw":58,"g":6,"hu":8} undefined');
+    // quantize keys notes
+    A.tbDoc().track.notes = [[1, 6, 60, 100], [13, 6, 62, 90], [10, 6, 64, 80]]; S.keysGrid = 6; render();
+    click('[data-act="tbquant"][data-v="0.5"]'); eq('50%: halfway onto the grid', JSON.stringify(A.tbDoc().track.notes.map(n => n[0]).sort((x, y) => x - y)), '[1,11,13]');
+    click('[data-act="tbquant"][data-v="1"]'); eq('onto the grid', JSON.stringify(A.tbDoc().track.notes.map(n => n[0]).sort((x, y) => x - y)), '[0,12,12]');
+    eq('lengths and velocities stay', JSON.stringify(A.tbDoc().track.notes.map(n => [n[1], n[3]]).sort()), '[[6,100],[6,80],[6,90]]');
+    click('[data-act="tbundo"]'); eq('undo puts them back', JSON.stringify(A.tbDoc().track.notes.map(n => n[0]).sort((x, y) => x - y)), '[1,11,13]');
+    // drums and the guitar: swing and humanize too
+    click('[data-act="tbtrack"][data-v="0"]'); has('the guitar has a Feel too', txt('.tbx'), 'Feel');
+    click('[data-act="tbfeel"][data-e="g"][data-v="6"]'); click('[data-act="tbfeel"][data-e="hu"][data-v="8"]'); eq('on the tab’s own guitar', JSON.stringify(TT().gfeel), '{"g":6,"hu":8}');
+    eq('no velocity humanize offered off the keys', !!q('[data-act="tbfeel"][data-e="hv"]'), false);
+    click('[data-act="tbaddtrack"][data-v="drums"]'); const dt = TT().tracks.find(x => x.kind === 'drums'); dt.feel = {sw:62}; dt.clips[0].cols = [{d:12, n:[{s:1}]}, {d:12, n:[{s:2}]}]; A.tbVwReset && A.tbVwReset();
+    const hits = [], dh0 = window.drumHit; window.drumHit = (s, when) => hits.push(s + '@' + (+when.toFixed(4)));
+    try { const o = new OfflineAudioContext(1, 4410, 44100); A.tbEngine(o, o.destination, {srcs:[], mix:{}, dr:0, au:0}).pass(TT(), null, 0, t => t * 0.01, 0.01, 96, {opt:1}); } finally { window.drumHit = dh0; }
+    has('drums swing: the off-beat hit late', hits.join(), '2@0.1488');
+    A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });
+  run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
     let a0 = getAudio(); tap(); eq('a working engine is kept', ac, a0);
     a0.__stuck = true; a0.__ran = true; const t0 = (q('.toast') || {}).textContent || '';
@@ -3371,7 +3413,10 @@
   };
   (async () => {
     for (const [name, fn] of later) {
-      try { await Promise.race([fn(), new Promise((ok, no) => setTimeout(() => no(new Error('took too long')), 5000))]); }
+      // wait a millisecond at a time: the headless browser's clock is virtual and would otherwise run past work done off the page (decoding)
+      try { let done = false, err = null; Promise.resolve().then(fn).then(() => { done = true; }, e => { err = e; done = true; });
+        for (let i = 0; !done && i < 2500; i++) await new Promise(r => setTimeout(r, 1));
+        if (err) throw err; if (!done) throw new Error('took too long'); }
       catch (e) { fail++; out.push('FAIL ' + name + ' threw: ' + e.message); }
     }
     finish();
