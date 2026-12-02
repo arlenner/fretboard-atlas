@@ -1,0 +1,17 @@
+<script>
+window.__audio = {starts:[], ctxs:0};
+(function(){
+  const Real = window.AudioContext || window.webkitAudioContext; if (!Real) return;
+  window.AudioContext = class extends Real {
+    constructor(o){ super(o); window.__audio.ctxs++; window.__audio.ctx = this; }
+    createBufferSource(){
+      const s = super.createBufferSource(), st = s.start.bind(s), so = s.stop.bind(s), ctx = this;
+      s.stop = (w, ...rest) => { s.__stopAt = w; if (s.__e) s.__e.stop = w; return so(w, ...rest); };
+      s.start = (w, ...rest) => { const b = s.buffer; let r = 0, n = 0;
+        if (b && b.length > 1) { const ch = b.getChannelData(0); n = Math.min(ch.length, 6000); for (let i = 0; i < n; i++) r += ch[i] * ch[i]; r = Math.sqrt(r / n); }
+        s.__e = {when:w, rms:r, len:b ? b.length : 0, state:ctx.state, stop:s.__stopAt}; window.__audio.starts.push(s.__e); return st(w, ...rest); };
+      return s;
+    }
+  };
+})();
+</script>
