@@ -143,15 +143,19 @@ let pvGroup = null, pvSink = null;
 function voiceCut(src, g, t){
   try { g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(0, t + 0.04); src.stop(t + 0.05); } catch (e) {}
 }
+/* each preview plays through its own channel: cutting fades it and then unplugs it, so nothing on it can keep ringing */
 function previewCut(){
   const G = pvGroup; pvGroup = null; if (!G) return;
   G.dead = true; const t = G.a.currentTime; G.v.splice(0).forEach(([src, g]) => voiceCut(src, g, t));
+  try { G.gn.gain.cancelScheduledValues(t); G.gn.gain.setValueAtTime(G.gn.gain.value, t); G.gn.gain.linearRampToValueAtTime(0, t + 0.03); } catch (e) {}
+  setTimeout(() => { try { G.gn.disconnect(); } catch (e) {} }, 80);
 }
 function preview(fn){
   if (pvSink) return fn();      // already inside one: same group
   previewCut();
-  const a = getAudio(); if (!a) return fn();
-  pvSink = pvGroup = {a, v:[], dead:false};
+  const a = getAudio(); if (!a || !master) return fn();
+  const gn = a.createGain(); gn.connect(master);
+  pvSink = pvGroup = {a, gn, v:[], dead:false};
   try { return fn(); } finally { pvSink = null; }
 }
 function pluck(midi, delay = 0, force, snd, dest, dur){
@@ -162,8 +166,8 @@ function pluck(midi, delay = 0, force, snd, dest, dur){
     const play = () => {
       if (G && (G.dead || G.a !== a)) return;
       const src = a.createBufferSource(), g = a.createGain(), v = gsVoice(midi, snd || gsNow());
-      src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = 0.32; src.connect(g); g.connect(typeof dest === 'function' ? dest() || master : dest || master);
-      const t0 = a.currentTime + delay + 0.005;
+      src.buffer = v.b; src.playbackRate.value = v.r; g.gain.value = 0.32; src.connect(g); g.connect(typeof dest === 'function' ? dest() || master : dest || (G ? G.gn : master));
+      const t0 = a.currentTime + delay + (G ? 0.02 : 0.005);      // in a preview: just after the cut, not on top of it
       src.start(t0);
       if (dur) voiceCut(src, g, t0 + dur);      // let go when the next chord comes in
       if (G) { G.v.push([src, g]); src.onended = () => { const i = G.v.findIndex(x => x[0] === src); if (i >= 0) G.v.splice(i, 1); }; }

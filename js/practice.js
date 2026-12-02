@@ -171,6 +171,7 @@ function quizStart(opts){
   quizNext(); requestWake(); render(); revealNeck();
 }
 function quizNext(){
+  previewCut();      // the last question stops now: a moment of quiet, then the next one
   const cells = qCells(), last = quiz.q, pool = quizIvs();
   quiz.reveal = null; quiz.lock = false; quiz.lastT = null;
   const tun = TUNINGS[state.tuning].midi;
@@ -280,6 +281,7 @@ function quizResult(){
 }
 function quizEnd(silent){
   if (!quiz) return;
+  previewCut();
   const r = quizResult(), fromLesson = quiz.mode === 'session';
   quiz = null;
   if (!fromLesson && r.n) logEntry({kind:'quiz', key:'quiz|' + r.type, title:QUIZ_TYPES[r.type].name, ms:r.secs * 1000, quiz:{acc:r.acc, n:r.n}});

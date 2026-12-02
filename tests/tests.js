@@ -3244,6 +3244,9 @@
     eq('hearing it again stops both old notes', first.every(e => e.stop !== undefined && e.stop <= getAudio().currentTime + 0.1), true);
     const second = since(n); quizNext(); quizPlay();
     eq('the next question stops the last one', second.every(e => e.stop !== undefined), true);
+    { n = A.starts.length; quizPlay(); const x = since(n), G = pvGroup; quizNext();
+      eq('moving on stops it right away, before the next one plays', x.every(e => e.stop !== undefined), true);
+      eq('and its channel goes quiet', G.gn.gain.value === 0 || G.dead, true); }
     quizStart({type:'ear-chord'});
     n = A.starts.length; quizPlay(); const ch = since(n); quizPlay();
     eq('a chord question: the old chord stops', ch.length >= 3 && ch.every(e => e.stop !== undefined), true);
