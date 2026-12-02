@@ -242,7 +242,7 @@ function quizScored(){
 function quizTap(s, f){
   if (!quiz || quiz.lock || !qIn(s, f)) return;
   const q = quiz.q, pc = mod(TUNINGS[state.tuning].midi[s] + f);
-  pluck(TUNINGS[state.tuning].midi[s] + f);
+  preview(() => pluck(TUNINGS[state.tuning].midi[s] + f));      // each tap cuts what was ringing
   if (quiz.type === 'find-note') {
     if (q.found.some(c => c.s === s && c.f === f)) return;
     if (pc === q.pc) { recAnswer({ok:true, s, f, pc:q.pc}); q.found.push({s, f}); quiz.ok++; if (q.found.length === q.targets.length) { quiz.lock = true; quizScored(); } }
@@ -271,7 +271,7 @@ function quizAnswer(v){
   quiz.reveal = {ok, picked:v}; quiz.lock = true;
   if (quiz.type === 'name-note' || quiz.type === 'name-interval') {
     const cell = quiz.type === 'name-note' ? q.cell : q.target;
-    pluck(TUNINGS[state.tuning].midi[cell.s] + cell.f);
+    preview(() => pluck(TUNINGS[state.tuning].midi[cell.s] + cell.f));
   } else if (!ok) quizPlay();                                        // hear it again with the answer in mind
   quizScored(); render();
 }

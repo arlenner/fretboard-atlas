@@ -3250,6 +3250,9 @@
     quizStart({type:'ear-chord'});
     n = A.starts.length; quizPlay(); const ch = since(n); quizPlay();
     eq('a chord question: the old chord stops', ch.length >= 3 && ch.every(e => e.stop !== undefined), true);
+    quizStart({type:'find-interval'}); S().sound = true;
+    { const q0 = F.quiz.q; n = A.starts.length; quizTap(q0.root.s, q0.root.f === 0 ? 1 : 0); quizTap(q0.root.s, q0.root.f === 0 ? 2 : 1); const t2 = since(n);
+      eq('find the interval: a second tap cuts the first', t2.length === 2 && t2[0].stop !== undefined && t2[1].stop === undefined, true); }
     quizEnd(true);
     n = A.starts.length; strumMidis([48, 52, 55], .03, true); const s1 = since(n); strumMidis([50, 53, 57], .03, true);
     eq('a strummed chord cuts the one before', s1.every(e => e.stop !== undefined), true);
