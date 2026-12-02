@@ -2314,6 +2314,7 @@ function handleTab(act, b){
     case 'tbfromcur': state.tabFromCur = !state.tabFromCur; break;
     case 'tbplayhere': tbStart(tbc.c); break;
     case 'tbloop': state.tabLoop = !state.tabLoop; break;
+    case 'tbkeys': kbHelp(); return true;
     case 'tbclick': state.tabClick = !state.tabClick; if (tbp.on) tbStart(0); break;
     case 'tbcount': state.tabCount = !state.tabCount; break;
     case 'tbdur': tbSetDur(+v, tbCurDur().m); break;

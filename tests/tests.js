@@ -3282,6 +3282,47 @@
     n = A.starts.length; pluck(60, 0, true); const tapNote = since(n); strumMidis([48, 52, 55], .03, true);
     eq('a tapped note is not part of it', tapNote[0].stop, undefined);
   });
+  run('studio keyboard shortcuts', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab();
+    const key = (k, o, el) => (el || document.body).dispatchEvent(new KeyboardEvent('keydown', Object.assign({key:k, bubbles:true, cancelable:true}, o || {})));
+    S.tabAdv = true; S.tabDur = 24; tab('tab'); click('[data-act="tbnew"]'); [[1, 3], [1, 5], [2, 2], [2, 3]].forEach(([s, f]) => cell(s, f));
+    key(' '); eq('Space plays', tbp.on, true); key(' '); eq('and stops', tbp.on, false);
+    key('d', {metaKey:true}); eq('⌘D duplicates the clip, after it', JSON.stringify(TT().gclips.map(c => c.at || 0)), '[0,96]');
+    const c2 = TT().gclips[1];
+    key('ArrowRight'); eq('→ nudges it a beat later', c2.at, 120);
+    key('ArrowRight', {shiftKey:true}); eq('⇧→ a bar', c2.at, 216);
+    key('ArrowLeft', {altKey:true}); eq('⌥← a 16th back', c2.at, 210);
+    key('z', {ctrlKey:true}); eq('Ctrl+Z undoes it', TT().gclips[1].at, 216);
+    key('z', {ctrlKey:true, shiftKey:true}); eq('⇧Ctrl+Z redoes it', TT().gclips[1].at, 210);
+    key('Backspace'); eq('⌫ deletes the clip', TT().gclips.length, 1);
+    key('Backspace'); eq('but never the only one', TT().gclips.length, 1);
+    click('[data-act="tbaddtrack"][data-v="keys"]'); const kid = TT().tracks[0].id; click('[data-act="tbtrack"][data-v="0"]');
+    key('ArrowDown'); eq('↓ the next track', S.tabTrack, kid); key('ArrowUp'); eq('↑ back up', S.tabTrack, 0);
+    key('m'); eq('M mutes the track', !!TT().gmute, true); key('m'); eq('M again unmutes it', !!TT().gmute, false);
+    key('S', {shiftKey:true}); eq('⇧S solos it', !!TT().gsolo, true); key('S', {shiftKey:true});
+    const lp = !!S.tabLoop; key('l'); eq('L loops', !!S.tabLoop, !lp); key('l');
+    const ck = !!S.tabClick; key('k'); eq('K the click', !!S.tabClick, !ck); key('k');
+    key('?', {shiftKey:true}); eq('? lists them', !!q('#kbHelp') && q('#kbHelp').textContent.includes('Duplicate the clip'), true);
+    key('Escape'); eq('Esc closes the list', !!q('#kbHelp'), false);
+    click('[data-act="tbkeys"]'); eq('so does the ⌨ button in the transport', !!q('#kbHelp'), true); A.kb.kbHelp(false);
+    { const n = TT().gclips.length, sh = q('#tbsheet'); key('d', {metaKey:true}, sh); eq('on the tab sheet, ⌘D still duplicates', TT().gclips.length, n + 1);
+      key('s', {}, sh); eq('but S is the sheet’s (a slide), not a split', TT().gclips.length, n + 1);
+      key('Backspace', {}, sh); eq('and ⌫ deletes a note, not the clip', TT().gclips.length, n + 1); }
+    { const inp = document.createElement('input'); document.body.appendChild(inp); const n = TT().gclips.length; key('d', {metaKey:true}, inp); key(' ', {}, inp);
+      eq('nothing while typing in a box', TT().gclips.length + ' ' + tbp.on, n + ' false'); inp.remove(); }
+    // an audio clip: split with S, nudge, duplicate
+    click('[data-act="tbaddtrack"][data-v="audio"]'); const tr = TT().tracks.find(x => x.kind === 'audio'), spt = 60 / TT().bpm / 24;
+    A.tbAudC[601] = {buf:new OfflineAudioContext(1, 10, 44100).createBuffer(1, 44100 * 20, 44100), peaks:new Float32Array(800)};
+    tr.clips = [{id:21, take:601, at:0, off:0, len:192 * spt}];
+    click(`[data-act="tbtrack"][data-v="${tr.id}"]`); click('[data-act="tbclip"][data-v="21"]'); A.tba.at = 96;
+    key('s'); eq('S splits the take at the cursor', tr.clips.map(c => c.at).sort((x, y) => x - y).join(), '0,96');
+    key('ArrowRight'); eq('→ nudges the picked take', tr.clips.find(c => c.id === A.tba.clip).at, 120);
+    const na = tr.clips.length; key('d', {ctrlKey:true}); eq('Ctrl+D copies it', tr.clips.length, na + 1);
+    key('Backspace'); eq('⌫ deletes the picked take', tr.clips.length, na);
+    key('Home'); eq('Home: the cursor to the start', A.tba.at, 0); key('.'); eq('. on a bar', A.tba.at, 96); key('.'); key(','); eq(', back a bar', A.tba.at, 96);
+    delete A.tbAudC[601];
+    S.tabLoop = lp; S.tabClick = ck; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });
   run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
     let a0 = getAudio(); tap(); eq('a working engine is kept', ac, a0);

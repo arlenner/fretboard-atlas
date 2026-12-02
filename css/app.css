@@ -1204,3 +1204,10 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .loudrep b{font-variant-numeric:tabular-nums}
 .latmsg{display:block; margin:4px 0}
 .pgwrap{display:grid; gap:8px; width:100%; min-width:0}
+/* the studio's keyboard shortcuts, listed */
+#kbHelp{position:fixed; inset:0; z-index:60; background:rgba(0,0,0,.45); display:grid; place-items:center; padding:16px}
+#kbHelp .kbbox{background:var(--surface); color:var(--ink); border:1px solid var(--line); border-radius:12px; padding:14px 16px; width:min(440px, 100%); max-height:calc(100vh - 32px); overflow:auto; display:grid; gap:10px; box-shadow:0 10px 30px rgba(0,0,0,.3)}
+#kbHelp dl{display:grid; grid-template-columns:max-content 1fr; gap:6px 14px; margin:0; align-items:baseline}
+#kbHelp dt{margin:0; white-space:nowrap} #kbHelp dd{margin:0; font-size:13px}
+#kbHelp kbd{font:600 12px ui-monospace, Menlo, Consolas, monospace; background:var(--surface-2); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px}
+@media (hover:none){ .kbbtn{display:none} }
