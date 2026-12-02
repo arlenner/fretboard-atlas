@@ -385,26 +385,11 @@ function renderPractice(){
   </div>`;
   // weak spots
   const fam = state.heatFam || 'all', ag = quizAgg(fam);
-  const MIN = 3;
-  const weakList = (map, nameOf, limit) => [...map.entries()].filter(([, b]) => b.n >= MIN)
-    .sort((x, y) => weakness(y[1], ag.med) - weakness(x[1], ag.med)).slice(0, limit || 3)
-    .map(([k, b]) => { const acc = Math.round(b.ok / b.n * 100), col = acc < 60 ? 'var(--bad)' : acc < 85 ? '#f59f00' : 'var(--ok)';
-      return `<div class="wrow"><b>${nameOf(k)}</b><span class="bar"><i style="width:${acc}%; background:${col}"></i></span><small>${acc}% · ${b.n}${b.ms.length ? ` · ${(median(b.ms) / 1000).toFixed(1)} s` : ''}</small></div>`; }).join('');
-  const groups = [
-    ['Notes', weakList(ag.pcs, pc => pn(noteName(pc)))],
-    ['Strings', weakList(ag.strings, s => `${strOrd(s)} string (${pn(noteName(TUNINGS[state.tuning].midi[s]))})`)],
-    ['Fret zones', weakList(ag.zones, z => ZONES[z] ? ZONES[z][2] : '?', 4)],
-    ['Intervals', weakList(ag.ivs, iv => `${ivLabel(iv)} · ${intervalName(iv)}`)],
-    ['Chord types', weakList(ag.chords, ci => EAR_CHORDS[ci][1])]
-  ].filter(([, h]) => h);
   const drillType = {notes:'name-note', intervals:'find-interval', ear:'ear-interval', all:'name-note'}[fam];
-  const weakCard = `<div class="card">
-    <div class="row" style="justify-content:space-between"><b>Weak spots</b><span class="info">From every quiz answer, saved in this browser</span></div>
+  const weakCard = `<div class="card qprog">
+    <div class="row" style="justify-content:space-between"><b>Progress and weak spots</b><span class="info">From every quiz answer, saved in this browser</span></div>
     <div class="row"><div class="seg">${Object.entries(FAMILIES).map(([k, x]) => `<button type="button" data-act="wfam" data-v="${k}" aria-pressed="${fam === k}">${x.label}</button>`).join('')}</div></div>
-    ${ag.n ? `<div class="lstats"><span><b>${ag.n}</b><small>answers</small></span><span><b>${Math.round(ag.ok / ag.n * 100)}%</b><small>right</small></span><span><b>${ag.med ? (ag.med / 1000).toFixed(1) + ' s' : '–'}</b><small>typical answer time</small></span></div>
-      ${groups.length ? `<div class="weak">${groups.map(([h, rows]) => `<div><span class="wh">Weakest ${h.toLowerCase()}</span>${rows}</div>`).join('')}</div>`
-        : `<p class="info" style="margin:0">Answer a few more questions to see weak spots (each needs ${MIN} answers).</p>`}`
-      : '<p class="info" style="margin:0">No quiz answers yet. Every quiz you take is tracked here, fret by fret.</p>'}
+    ${ag.n ? progressHtml(fam, ag) : '<p class="info" style="margin:0">No quiz answers yet. Every quiz you take is tracked here, fret by fret.</p>'}
     <div class="row">
       <button type="button" class="btn${heatOn ? ' primary' : ''}" data-act="heat">${heatOn ? 'Hide heatmap' : 'Show heatmap on the neck'}</button>
       ${ag.n ? `<button type="button" class="btn primary" data-act="wdrill" data-v="${drillType}">Drill my weak spots</button>` : ''}
@@ -530,6 +515,9 @@ function handlePractice(act, b){
     case 'ttslips': state.ttCfg.slips = Math.max(1, Math.min(5, state.ttCfg.slips + +v)); render(); return true;
     case 'qfocus': state.quizCfg.focus = v; render(); return true;
     case 'wfam': state.heatFam = v; render(); return true;
+    case 'pgskill': progSkill = v; render(); return true;
+    case 'pgdim': progDim = v; render(); return true;
+    case 'pgpt': { const c = document.getElementById(b.dataset.for); if (c) c.textContent = b.dataset.cap; document.querySelectorAll('#' + b.dataset.for.replace('cap', 'svg') + ' .pgdot.on').forEach(e => e.classList.remove('on')); const d = b.previousElementSibling; if (d) d.classList.add('on'); return true; }
     case 'heat': heatOn = !heatOn; if (heatOn) { if (quiz) quizEnd(); revealNeck(); } render(); return true;
     case 'heatoff': heatOn = false; render(); return true;
     case 'wdrill':

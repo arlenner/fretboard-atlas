@@ -246,16 +246,16 @@ function quizTap(s, f){
   if (quiz.type === 'find-note') {
     if (q.found.some(c => c.s === s && c.f === f)) return;
     if (pc === q.pc) { recAnswer({ok:true, s, f, pc:q.pc}); q.found.push({s, f}); quiz.ok++; if (q.found.length === q.targets.length) { quiz.lock = true; quizScored(); } }
-    else { recAnswer({ok:false, s, f, pc:q.pc}); quiz.bad++; quizFlash(s, f, false); }
+    else { recAnswer({ok:false, s, f, pc:q.pc, as:pc}); quiz.bad++; quizFlash(s, f, false); }
   } else if (quiz.type === 'ear-find') {
     if (s === q.root.s && f === q.root.f) { quizPlay(); return; }        // tapping the root replays the question
     const m = TUNINGS[state.tuning].midi[s] + f;
     if (m === q.targetMidi) { recAnswer({ok:true, s, f, iv:q.iv}); quiz.ok++; quiz.reveal = {s, f, ok:true}; quiz.lock = true; quizScored(); }
-    else { recAnswer({ok:false, s, f, iv:q.iv}); quiz.bad++; quizFlash(s, f, false); if (mod(m) === mod(q.targetMidi)) toast('Right note name, wrong octave. It was higher, near the root.'); }
+    else { recAnswer({ok:false, s, f, iv:q.iv, as:mod(m - TUNINGS[state.tuning].midi[q.root.s] - q.root.f)}); quiz.bad++; quizFlash(s, f, false); if (mod(m) === mod(q.targetMidi)) toast('Right note name, wrong octave. It was higher, near the root.'); }
   } else if (quiz.type === 'find-interval') {
     if (s === q.root.s && f === q.root.f) return;
     if (q.targets.some(c => c.s === s && c.f === f)) { recAnswer({ok:true, s, f, iv:q.iv}); quiz.ok++; quiz.reveal = {s, f, ok:true}; quiz.lock = true; quizScored(); }
-    else { recAnswer({ok:false, s, f, iv:q.iv}); quiz.bad++; quizFlash(s, f, false); if (pc === mod(q.rpc + q.iv)) toast('Right note, but stay within 4 frets of the root.'); }
+    else { recAnswer({ok:false, s, f, iv:q.iv, as:mod(pc - q.rpc)}); quiz.bad++; quizFlash(s, f, false); if (pc === mod(q.rpc + q.iv)) toast('Right note, but stay within 4 frets of the root.'); }
   }
   render();
 }
@@ -263,10 +263,11 @@ function quizAnswer(v){
   if (!quiz || quiz.lock) return;
   const q = quiz.q;
   const ok = quiz.type === 'name-note' ? v === q.pc : quiz.type === 'ear-chord' ? v === q.ci : v === q.iv;
-  if (quiz.type === 'name-note') recAnswer({ok, s:q.cell.s, f:q.cell.f, pc:q.pc});
-  else if (quiz.type === 'name-interval') recAnswer({ok, s:q.target.s, f:q.target.f, iv:q.iv});
-  else if (quiz.type === 'ear-chord') recAnswer({ok, ci:q.ci});
-  else recAnswer({ok, iv:q.iv});
+  const as = ok ? {} : {as:v};      // a wrong answer keeps what you took it for
+  if (quiz.type === 'name-note') recAnswer(Object.assign({ok, s:q.cell.s, f:q.cell.f, pc:q.pc}, as));
+  else if (quiz.type === 'name-interval') recAnswer(Object.assign({ok, s:q.target.s, f:q.target.f, iv:q.iv}, as));
+  else if (quiz.type === 'ear-chord') recAnswer(Object.assign({ok, ci:q.ci}, as));
+  else recAnswer(Object.assign({ok, iv:q.iv}, as));
   if (ok) quiz.ok++; else quiz.bad++;
   quiz.reveal = {ok, picked:v}; quiz.lock = true;
   if (quiz.type === 'name-note' || quiz.type === 'name-interval') {
@@ -379,9 +380,9 @@ const FAMILIES = {
 const ZONES = [[0, 4, 'Frets 0–4'], [5, 8, 'Frets 5–8'], [9, 12, 'Frets 9–12'], [13, 24, 'Frets 13–24']];
 function median(xs){ if (!xs.length) return 0; const s = xs.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; }
 /* roll answers up by fret, note, string, zone, interval and chord quality */
-function quizAgg(family){
+function quizAgg(family, only){
   const types = FAMILIES[family || 'all'].types;
-  const rows = answers.filter(a => !types || types.includes(a.q));
+  const rows = answers.filter(a => (!types || types.includes(a.q)) && (!only || a.q === only));
   const bucket = () => ({n:0, ok:0, ms:[]});
   const add = (map, k, a) => { if (k == null) return; const b = map.get(k) || map.set(k, bucket()).get(k); b.n++; if (a.ok) b.ok++; if (a.ok && a.ms) b.ms.push(a.ms); };
   const cells = new Map(), pcs = new Map(), strings = new Map(), zones = new Map(), ivs = new Map(), chords = new Map();
@@ -409,6 +410,83 @@ function weightedPick(items, weightOf){
   let r = Math.random() * total;
   for (let k = 0; k < items.length; k++) { r -= w[k]; if (r <= 0) return items[k]; }
   return items[items.length - 1];
+}
+/* what you take one thing for: wrong answers, grouped by the right answer and the one given (twice or more) */
+function mixUps(family, only, limit = 6){
+  const types = FAMILIES[family || 'all'].types, m = new Map();
+  answers.forEach(a => {
+    if (a.ok || a.as == null || (types && !types.includes(a.q)) || (only && a.q !== only)) return;
+    const kind = a.ci != null ? 'c' : a.iv != null ? 'i' : a.pc != null ? 'n' : null; if (!kind) return;
+    const key = kind + ':' + (kind === 'c' ? a.ci : kind === 'i' ? a.iv : a.pc) + ':' + a.as;
+    m.set(key, (m.get(key) || 0) + 1);
+  });
+  const nm = (kind, v) => kind === 'c' ? (EAR_CHORDS[v] || [0, '?'])[1] : kind === 'i' ? (v === 0 ? 'the root' : ivLabel(v)) : pn(noteName(v));
+  return [...m.entries()].filter(([, n]) => n >= 2).sort((x, y) => y[1] - x[1]).slice(0, limit)
+    .map(([key, n]) => { const [kind, t, as] = key.split(':'); return {kind, right:nm(kind, +t), as:nm(kind, +as), n}; });
+}
+/* ---- progress: the last week against the four before, a weekly line per measure, a bar per interval / chord / note, mix-ups ---- */
+let progSkill = 'all', progDim = null;      // the skill the charts show, the breakdown open
+const pct = x => Math.round(x * 100), secs = ms => (ms / 1000).toFixed(1) + ' s';
+const progSum = r => { const ok = r.filter(a => a.ok); return {n:r.length, acc:r.length ? ok.length / r.length : null, ms:median(ok.filter(a => a.ms).map(a => a.ms)) || null}; };
+/* the last n weeks, Monday to Sunday, oldest first */
+function progWeeks(rows, n = 12){
+  const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - (d.getDay() + 6) % 7);
+  const st = []; for (let k = 0; k < n; k++) { st.unshift(d.getTime()); d.setDate(d.getDate() - 7); }
+  return st.map((s, k) => Object.assign({s}, progSum(rows.filter(a => a.t >= s && (k + 1 >= n || a.t < st[k + 1])))));
+}
+const wkDay = s => new Date(s).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+/* one measure week by week, on its own axis: a gap where you didn't practice; tap a point for its numbers */
+function progLine(id, weeks, key, max, ticks, fmt, title){
+  const W = 340, H = 118, L = 36, R = 10, T = 8, B = 20, n = weeks.length;
+  const x = k => L + k * (W - L - R) / (n - 1), y = v => T + (1 - Math.min(v, max) / max) * (H - T - B);
+  const pts = weeks.map((w, k) => w[key] == null ? null : {x:x(k), y:y(w[key]), w, last:k === n - 1});
+  let d = '', open = false; pts.forEach(p => { if (!p) { open = false; return; } d += (open ? 'L' : 'M') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); open = true; });
+  const cap = p => `${p.last ? 'This week' : 'Week of ' + wkDay(p.w.s)}: ${fmt(p.w[key])} · ${p.w.n} answer${p.w.n === 1 ? '' : 's'}`;
+  const end = pts.filter(Boolean).pop();
+  const grid = ticks.map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="pggrid"/><text x="${L - 6}" y="${y(v) + 3.5}" text-anchor="end" class="pgtick">${fmt(v)}</text>`).join('');
+  const xl = `<text x="${x(0)}" y="${H - 4}" class="pgtick">${wkDay(weeks[0].s)}</text><text x="${x(n - 1)}" y="${H - 4}" text-anchor="end" class="pgtick">this week</text>`;
+  const dots = pts.filter(Boolean).map(p => `<circle cx="${p.x}" cy="${p.y}" r="4" class="pgdot${p === end ? ' on' : ''}"/><circle cx="${p.x}" cy="${p.y}" r="14" class="pghit" data-act="pgpt" data-for="${id}cap" data-cap="${esc(cap(p))}"><title>${esc(cap(p))}</title></circle>`).join('');
+  return `<div class="pgchart"><span class="wh">${title}</span>
+    <svg id="${id}svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}, week by week. ${end ? esc(cap(end)) : ''}">${grid}${xl}<path d="${d}" class="pgline"/>${dots}</svg>
+    <small class="pgcap" id="${id}cap" aria-live="polite">${end ? esc(cap(end)) : 'No answers in the last 12 weeks.'}</small></div>`;
+}
+/* a bar per item in musical order: % right, with the typical time and how many answers beside it; the three weakest marked */
+function progBars(map, order, nameOf, med){
+  const rows = order.filter(k => map.has(k)).map(k => [k, map.get(k)]);
+  const weak = rows.filter(([, b]) => b.n >= 3 && b.ok < b.n).sort((p, q) => (q[1].n - q[1].ok + 1) / (q[1].n + 2) - (p[1].n - p[1].ok + 1) / (p[1].n + 2)).slice(0, 3).map(([k]) => k);
+  return `<div class="pgbars"><span class="pgh">${''}</span><span class="pgh">% right</span><span class="pgh">time · answers</span>${rows.map(([k, b]) => { const a = pct(b.ok / b.n), w = weak.includes(k), t = b.ms.length ? secs(median(b.ms)) : '–';
+    return `<div class="pgbar" title="${esc(nameOf(k))}: ${a}% right of ${b.n}, typical time ${t}"><b>${nameOf(k)}${w ? '<em>weak</em>' : ''}</b><span class="mtr"><i style="width:${Math.max(a, 2)}%"></i></span><span class="mv">${a}%<small>${t} · ${b.n}</small></span></div>`; }).join('')}</div>`;
+}
+function progressHtml(fam, ag){
+  const now = Date.now(), D = 864e5, skills = Object.keys(QUIZ_TYPES).filter(k => ag.rows.some(a => a.q === k));
+  if (progSkill !== 'all' && !skills.includes(progSkill)) progSkill = 'all';
+  const one = progSkill === 'all' ? null : progSkill, rows = one ? ag.rows.filter(a => a.q === one) : ag.rows, B = one ? quizAgg(fam, one) : ag;
+  // the headline: the last 7 days (or everything, if there's nothing this week), against the 4 weeks before
+  const N = progSum(rows.filter(a => a.t > now - 7 * D)), P = progSum(rows.filter(a => a.t <= now - 7 * D && a.t > now - 35 * D)), cur = N.n ? N : progSum(rows);
+  const cmp = N.n >= 5 && P.n >= 5;
+  const dAcc = cmp ? pct(N.acc) - pct(P.acc) : null, dMs = cmp && N.ms && P.ms ? (N.ms - P.ms) / 1000 : null;
+  const dl = (txt, good) => `<small class="dl${good == null ? '' : good ? ' up' : ' down'}">${txt}</small>`;
+  const tiles = `<div class="lstats pgtiles">
+    <span><b>${cur.n}</b><small>answers, ${N.n ? 'last 7 days' : 'all time'}</small></span>
+    <span><b>${pct(cur.acc)}%</b><small>right</small>${dAcc == null ? '' : dAcc === 0 ? dl('same as the 4 weeks before') : dl(`${dAcc > 0 ? '+' : '−'}${Math.abs(dAcc)} pts vs the 4 weeks before`, dAcc > 0)}</span>
+    <span><b>${cur.ms ? secs(cur.ms) : '–'}</b><small>per question</small>${dMs == null || Math.abs(dMs) < 0.05 ? '' : dl(`${Math.abs(dMs).toFixed(1)} s ${dMs < 0 ? 'faster' : 'slower'}`, dMs < 0)}</span></div>`;
+  const chips = skills.length > 1 ? `<div class="row pgsk">${[['all', 'All of these']].concat(skills.map(k => [k, QUIZ_TYPES[k].name])).map(([k, t]) => `<button type="button" class="chip${progSkill === k ? ' sel' : ''}" data-act="pgskill" data-v="${k}" aria-pressed="${progSkill === k}">${t}</button>`).join('')}</div>` : '';
+  // the trend: % right and time per question, each on its own chart
+  const wk = progWeeks(rows), top = Math.max(0, ...wk.map(w => w.ms || 0)) / 1000, tmax = ([2, 4, 6, 8, 10, 15, 20, 30, 60].find(v => v >= top * 1.1) || Math.ceil(top)) * 1000;
+  const charts = `<div class="pgcharts">${progLine('pgacc', wk, 'acc', 1, [0, .5, 1], v => pct(v) + '%', '% right')}${progLine('pgms', wk, 'ms', tmax, [0, tmax / 2, tmax], v => v ? (v / 1000).toFixed(v % 1000 ? 1 : 0) + ' s' : '0', 'Time per question (right answers)')}</div>`;
+  // what you're bad at: every interval, chord, note, string and fret zone
+  const tun = TUNINGS[state.tuning].midi, dims = [
+    ['iv', 'Intervals', B.ivs, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], iv => ivLabel(iv)],
+    ['chord', 'Chords', B.chords, EAR_CHORDS.map((c, k) => k), ci => EAR_CHORDS[ci][1]],
+    ['note', 'Notes', B.pcs, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], pc => pn(noteName(pc))],
+    ['string', 'Strings', B.strings, tun.map((m, s) => s).reverse(), s => `${strOrd(s)} · ${pn(noteName(tun[s]))}`],
+    ['zone', 'Frets', B.zones, ZONES.map((z, k) => k), z => ZONES[z][2]]
+  ].filter(d => d[2].size);
+  const dim = dims.find(d => d[0] === progDim) || dims[0];
+  const bars = dim ? `<div class="pgchart"><div class="row" style="justify-content:space-between"><span class="wh">What you get wrong most</span>${dims.length > 1 ? `<div class="seg">${dims.map(d => `<button type="button" data-act="pgdim" data-v="${d[0]}" aria-pressed="${d === dim}">${d[1]}</button>`).join('')}</div>` : ''}</div>${progBars(dim[2], dim[3], dim[4], B.med)}</div>` : '';
+  const mx = mixUps(fam, one);
+  const mix = `<div class="pgchart"><span class="wh">Mix-ups · the right answer → what you said</span>${mx.length ? mx.map(m => `<div class="wrow"><b>${m.right} → ${m.as}</b><small>${m.n} times</small></div>`).join('') : '<small class="pgcap">None yet. Wrong answers are kept with what you answered from now on, and anything you mix up twice shows here.</small>'}</div>`;
+  return `<div class="pgwrap">${tiles}${chips}${charts}${bars}${mix}</div>`;
 }
 let heatArmed = false, heatTimer = null, heatOn = false;
 function heatClass(b, med){

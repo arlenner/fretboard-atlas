@@ -1076,6 +1076,31 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .wrow small{color:var(--muted); font-size:11px; font-variant-numeric:tabular-nums; white-space:nowrap}
 .wrow .bar{flex:1; height:5px; border-radius:3px; background:var(--line); overflow:hidden; align-self:center; min-width:30px}
 .wrow .bar i{display:block; height:100%}
+/* progress charts: one measure each, in the accent, on recessive hairline grids */
+.qprog .wh{font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted)}
+.pgtiles span{align-content:start}
+.pgtiles .dl{color:var(--muted); font-size:11px; margin-top:2px}
+.pgtiles .dl.up{color:var(--ok)} .pgtiles .dl.down{color:var(--bad)}
+.pgsk{gap:6px}
+.pgcharts{display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap:8px}
+.pgchart{background:var(--surface-2); border-radius:10px; padding:8px 10px; display:grid; gap:6px; align-content:start; min-width:0}
+.pgchart svg{width:100%; max-width:560px; height:auto; display:block; overflow:visible}
+.pggrid{stroke:var(--line); stroke-width:1}
+.pgtick{fill:var(--muted); font-size:10px; font-variant-numeric:tabular-nums}
+.pgline{fill:none; stroke:var(--accent); stroke-width:2; stroke-linejoin:round; stroke-linecap:round}
+.pgdot{fill:var(--accent); stroke:var(--surface-2); stroke-width:2}
+.pgdot.on{stroke:var(--ink)}
+.pghit{fill:transparent; cursor:pointer}
+.pgcap{color:var(--muted); font-size:12px; font-variant-numeric:tabular-nums}
+.pgbars{display:grid; grid-template-columns:max-content minmax(40px, 1fr) max-content; gap:5px 10px; align-items:center; font-size:13px}
+.pgbar{display:contents}
+.pgh{font-size:10px; color:var(--muted)} .pgh:last-of-type{text-align:right}
+.pgbar b{font-weight:700; white-space:nowrap}
+.pgbar em{font-style:normal; font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--bad); margin-left:6px; vertical-align:1px}
+.pgbar .mtr{height:8px; border-radius:4px; background:color-mix(in srgb, var(--accent) 18%, var(--surface-2)); overflow:hidden}
+.pgbar .mtr i{display:block; height:100%; background:var(--accent); border-radius:0 4px 4px 0}
+.pgbar .mv{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:650}
+.pgbar .mv small{color:var(--muted); font-weight:400; font-size:11px; margin-left:6px}
 .dot.qask{background:#fff; color:#111; box-shadow:0 0 0 3px var(--l0), 0 2px 6px rgba(0,0,0,.6); font-size:calc(var(--dot) * .55)}
 .quiz-types{display:grid; grid-template-columns:repeat(auto-fill, minmax(190px, 1fr)); gap:6px}
 .quiz-types button{border:1px solid var(--line); background:var(--surface-2); border-radius:10px; padding:8px 10px; text-align:left; display:grid; gap:2px}
@@ -1178,3 +1203,4 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .mixmn{flex:1 1 90px; min-width:60px}
 .loudrep b{font-variant-numeric:tabular-nums}
 .latmsg{display:block; margin:4px 0}
+.pgwrap{display:grid; gap:8px; width:100%; min-width:0}
