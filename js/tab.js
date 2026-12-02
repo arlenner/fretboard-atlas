@@ -208,7 +208,7 @@ function tbTracksRow(T){
   const tr = T.tracks || [], cur = tbTrack(T), id = cur ? cur.id : 0, L = tbMixGet(T, id);
   const one = x => `<button type="button" data-act="tbtrack" data-v="${x.id}" aria-pressed="${id === x.id}">${x.kind === 'audio' ? '<span aria-hidden="true">〰 </span>' : ''}${esc(x.name)}${x.mute ? ' <span aria-label="(muted)">🔇</span>' : ''}${x.solo ? ' <span class="solo" aria-label="(solo)">S</span>' : ''}</button>`;
   return `<div class="row nw tbtracks">${tbViewSeg()}</div><div class="row nw tbtracks tbtrsel"><div class="seg wrapseg" aria-label="Track">${tbOrder(T, tbLanes(T)).map(one).join('')}</div>${arrOnly('tbonly tbonly2')}</div>
-    <div class="row tbtracks tbadd">${tr.length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}" title="${k === 'audio' ? 'A track to record onto, played with the tab' : k === 'wam' ? 'A track played by a plugin instrument (a Web Audio Module)' : 'Another ' + tbKindName(k).toLowerCase() + ' track, played with the tab'}">＋ ${tbKindName(k)}</button>`).join('') : ''}
+    <div class="row tbtracks tbadd">${tr.length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}" title="${k === 'audio' ? 'A track to record onto, played with the tab' : k === 'wam' ? 'A track played by a plugin instrument (a Web Audio Module)' : 'Another ' + tbKindName(k).toLowerCase() + ' track, played with the tab'}">＋ ${tbKindName(k)}</button>`).join('') : ''}${aimpBtn()}
     <button type="button" class="chip${L.mute ? ' sel' : ''}" data-act="tbmutetrack" aria-pressed="${L.mute}" title="Leave this track out when the tab plays">Mute</button>
     <button type="button" class="chip${L.solo ? ' sel' : ''}" data-act="tbsolotrack" aria-pressed="${L.solo}" title="Hear only the soloed tracks">Solo</button>
     ${L.kind === 'drums' ? `<div class="seg" aria-label="How the drums are written"><button type="button" data-act="tbseqmode" data-v="steps" aria-pressed="${!!(tbClipCur(T, id) || {}).seq}" title="A looping pattern of steps">Steps</button><button type="button" data-act="tbseqmode" data-v="tab" aria-pressed="${!(tbClipCur(T, id) || {}).seq}" title="Column by column, for fills and odd rhythms">Tab</button></div>` : ''}
@@ -624,6 +624,7 @@ function tbAudioHtml(T){
         <button type="button" class="btn" data-act="tbclipdel">✕ Take</button></div>${audClipTools(null, sel)}` : `<span class="info">Tap a beat to put the cursor there, or a take to move, trim or delete it.</span>`}
     </div>
     ${stackHtml(T)}
+    <div class="row">${aimpBtn('btn', '＋ Import an audio file here')}<span class="info">At the cursor. Or drop files on the studio.</span></div>
     ${fold('tbtakes', 'Put a take here', tk.length || '', tk.length ? `<div class="phfavs">${tk.map(t => `<div class="phfav"><button type="button" class="btn" data-act="tbclipadd" data-v="${t.id}"><b>${esc(t.song)}</b><small>${fmt(t.ms)} · ${new Date(t.ts).toLocaleDateString()}</small></button></div>`).join('')}</div>` : '<span class="info">No takes yet. Record one here, or in Practice, Takes.</span>')}
     <span class="hint tip">● Record plays the tab from the cursor (after a count-in, if it’s on in Tab settings) and records you onto this track; it stops when the tab ends, or when you tap ■. Use headphones so the mic only hears you. Takes line up using the recording delay (measure it once for each input, below). The recordings stay in this browser; the tab keeps where they go.</span>`;
 }
@@ -1271,7 +1272,7 @@ document.addEventListener('pointercancel', () => { if (tlTap) { clearTimeout(tlT
 function tbTlOpen(id){ state.tabView = 'edit'; tbGoTrack(id); render(); }
 const tbViewSeg = () => arrBoth() ? `` : `<div class="seg" aria-label="View"><button type="button" data-act="tbview" data-v="list" aria-pressed="${state.tabView === 'list'}" title="Every track on one timeline">▦ Tracks</button><button type="button" data-act="tbview" data-v="edit" aria-pressed="${state.tabView !== 'list'}" title="The track being written">✎ Edit</button></div>`;
 function tbListPage(TT, list){
-  return `<div class="tbx"><div class="row nw tbtracks">${tbViewSeg()}${arrOnly('tbonly tbonly2')}</div><div class="row tbtracks tbadd">${(TT.tracks || []).length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}">＋ ${tbKindName(k)}</button>`).join('') : ''}</div>
+  return `<div class="tbx"><div class="row nw tbtracks">${tbViewSeg()}${arrOnly('tbonly tbonly2')}</div><div class="row tbtracks tbadd">${(TT.tracks || []).length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}">＋ ${tbKindName(k)}</button>`).join('') : ''}${aimpBtn()}</div>
     ${tbListHtml(TT)}${tbMixHtml(TT)}${tbExpHtml(TT)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
 }

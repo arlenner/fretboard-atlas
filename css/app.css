@@ -1211,3 +1211,7 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 #kbHelp dt{margin:0; white-space:nowrap} #kbHelp dd{margin:0; font-size:13px}
 #kbHelp kbd{font:600 12px ui-monospace, Menlo, Consolas, monospace; background:var(--surface-2); border:1px solid var(--line); border-bottom-width:2px; border-radius:5px; padding:1px 6px}
 @media (hover:none){ .kbbtn{display:none} }
+/* audio files dropped on the studio */
+.tlane.aimpdrop .tlbody{outline:2px dashed var(--accent); outline-offset:-2px}
+body.aimpdrag .tlist{outline:2px dashed color-mix(in srgb, var(--accent) 50%, transparent); outline-offset:2px; border-radius:10px}
+label.aimp{cursor:pointer}

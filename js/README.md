@@ -19,6 +19,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `record.js` | Recording onto tracks: regions, loop and punch recording, take stacks, arming and monitoring |
 | `clipedit.js` | Clip editing: split, repeat, fades, copy, trim |
 | `shortcuts.js` | Studio keyboard shortcuts, and the list of them (?) |
+| `aimport.js` | Audio files onto audio tracks: picked, or dropped on the studio |
 | `synth.js` | The built-in synth for keys tracks: presets and knobs |
 | `mixdown.js` | Finishing a song: the master's limiter and loudness meter, the recording delay, stems |
 | `main.js` | The main redraw, and events |

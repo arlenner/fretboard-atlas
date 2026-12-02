@@ -21,6 +21,8 @@
   const state_layers = () => qa('.card .ttl b').map(b => b.textContent).join('|');
   if (window.fretboardAtlas) window.fretboardAtlas.sheetsOn = false;      // the tools on the page, where these tests look for them (the panels have their own test)
   const run = (name, fn) => { try { fn(); } catch (e) { fail++; out.push('FAIL ' + name + ' threw: ' + e.message); } };
+  // tests that wait (decoding a file, say): they run one after another, once every other test has run
+  const later = []; const runAsync = (name, fn) => later.push([name, fn]);
 
   run('startup', () => {
     eq('script errors at load', (window.__errs || []).join(' | '), '');
@@ -3323,7 +3325,34 @@
     delete A.tbAudC[601];
     S.tabLoop = lp; S.tabClick = ck; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
-  run('sound that got stuck comes back on the next tap', () => {
+  runAsync('importing audio files', async () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab(), tk0 = takes.length;
+    tab('tab'); click('[data-act="tbnew"]');
+    const sec = s => { const b = new OfflineAudioContext(1, 10, 44100).createBuffer(1, Math.round(44100 * s), 44100); b.getChannelData(0).fill(0.2); return wavOf(b); };
+    const wav = (s, name) => new File([sec(s)], name, {type:'audio/wav'});
+    eq('the studio offers to import a file', !!q('label.aimp input[type="file"][data-aimp]'), true);
+    A.tbTab().bpm = 90; const n1 = (TT().tracks || []).length;
+    await audImport([wav(2, 'drum_loop_120bpm.wav')]);
+    const tr = TT().tracks.find(x => x.kind === 'audio');
+    eq('no audio track yet: a new one, named after the file', (TT().tracks.length - n1) + ' ' + (tr && tr.name), '1 drum loop 120bpm');
+    eq('the clip at the cursor (the start)', tr && JSON.stringify(tr.clips.map(c => c.at)), '[0]');
+    eq('it opens that track, the clip picked', S.tabTrack === tr.id && A.tba.clip === tr.clips[0].id, true);
+    eq('the file is kept like a take', takes.length - tk0, 1);
+    eq('its sound is ready to play', !!(A.tbAudC[tr.clips[0].take] && A.tbAudC[tr.clips[0].take].buf), true);
+    has('a tempo in its name that isn’t the song’s: it says so', txt('#toast'), 'says 120 bpm');
+    A.tba.at = 96; await audImport([wav(1, 'a.wav'), wav(1.5, 'b.wav')]);
+    const spt = 60 / 90 / 24;
+    eq('onto the open audio track: two files, one after the other, on beats', JSON.stringify(tr.clips.map(c => c.at)), JSON.stringify([0, 96, 96 + Math.ceil(1 / spt / 24) * 24]));
+    eq('and still one audio track', TT().tracks.filter(x => x.kind === 'audio').length, 1);
+    click('[data-act="tbundo"]'); eq('one undo takes both away', TT().tracks.find(x => x.kind === 'audio').clips.length, 1);
+    await audImport([new File(['hello'], 'notes.txt', {type:'text/plain'})]);
+    has('not audio: it says so', txt('#toast'), 'aren’t audio files');
+    await audImport([new File([new Uint8Array(400)], 'broken.wav', {type:'audio/wav'})]);
+    has('a file it can’t read: it says so', txt('#toast'), 'can’t read broken.wav');
+    eq('and keeps nothing of it', takes.length - tk0, 3);
+    eq('the kinds it takes', ['x.wav', 'x.aiff', 'x.mp3', 'x.m4a', 'x.flac', 'x.ogg', 'x.txt'].map(n => A.aimp.aimpOk({name:n, type:''}) ? 1 : 0).join(''), '1111110');
+    takes.splice(tk0); A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });  run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
     let a0 = getAudio(); tap(); eq('a working engine is kept', ac, a0);
     a0.__stuck = true; a0.__ran = true; const t0 = (q('.toast') || {}).textContent || '';
@@ -3333,9 +3362,18 @@
     a0 = ac; a0.__stuck = true; tuner.on = true; tap(); eq('not while the mic is on it', ac, a0); tuner.on = false; a0.__stuck = false;
     a0 = ac; a0.__stuck = true; tap(); pluck(60, 0, true); eq('a note right after the swap plays on the new engine', window.__audio.ctx === ac, true);
   });
-  eq('runtime errors during tests', (window.__errs || []).join(' | '), '');
-  const pre = document.createElement('pre');
-  pre.id = 'test-results';
-  pre.textContent = `RESULT ${pass} passed, ${fail} failed\n` + out.join('\n') + '\nEND-RESULTS';
-  document.body.appendChild(pre);
+  const finish = () => {
+    eq('runtime errors during tests', (window.__errs || []).join(' | '), '');
+    const pre = document.createElement('pre');
+    pre.id = 'test-results';
+    pre.textContent = `RESULT ${pass} passed, ${fail} failed\n` + out.join('\n') + '\nEND-RESULTS';
+    document.body.appendChild(pre);
+  };
+  (async () => {
+    for (const [name, fn] of later) {
+      try { await Promise.race([fn(), new Promise((ok, no) => setTimeout(() => no(new Error('took too long')), 5000))]); }
+      catch (e) { fail++; out.push('FAIL ' + name + ' threw: ' + e.message); }
+    }
+    finish();
+  })();
 })();
