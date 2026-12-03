@@ -112,7 +112,7 @@ async function projImport(file){
 /* the Tab panel's Project section */
 function tbProjHtml(T){
   return fold('tbproj', 'Project file', 'back up, move to another device', `<div class="row"><button type="button" class="btn" data-act="tbprojout">Save this project as a file</button><label class="btn">Open a project file<input type="file" id="projIn" accept=".fatlas,application/octet-stream" hidden></label></div>
-    <span class="hint">One file with the tab, its recordings and your own kit sounds: keep it as a backup, or open it on another device. Google sync keeps tabs and settings, but not recordings.</span>
+    <span class="hint">One file with the tab, its recordings and your own kit sounds: keep it as a backup, or open it on another device. Google sync keeps tabs, settings and your kits, but not recordings.</span>
     <div class="row nw"><span class="info">${storeLine()}</span>${stSafe.persisted ? '' : '<button type="button" class="btn" data-act="tbkeep">Keep my recordings</button>'}</div>`);
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'projIn' && e.target.files && e.target.files[0]) { projImport(e.target.files[0]); e.target.value = ''; } });

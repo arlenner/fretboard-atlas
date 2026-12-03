@@ -5,7 +5,9 @@
    No server. The browser signs in with Google (a token good for an hour), reads the file, merges, writes it back.
    The merge is three-way, against what this device last synced (the base): whatever changed on only one side keeps that
    change, deletions too. Changed on both: this device wins, except on its first sync, where what's in Drive wins.
-   Things that belong to one device (sound delay, mic timing, where you are in the app) are never synced. */
+   Things that belong to one device (sound delay, mic timing, where you are in the app) are never synced.
+   Your own drum kits go too: their names in this file, each sound as a file of its own beside it (syncKits, below).
+   Recordings don't (they can be big: a project file carries those). */
 var SYNC = null;
 const SYNC_CID = '798129945030-qmhaqovsp8kmfefd7f9mcrcjur3p1av5.apps.googleusercontent.com', SYNC_FILE = 'fretboard-atlas-sync.json';
 const SYNC_META = 'fretboard-atlas-sync-v1', SYNC_BASE = 'fretboard-atlas-sync-base-v1';
@@ -17,7 +19,7 @@ const sj = x => x === undefined ? undefined : JSON.stringify(x);
 const syncCanon = x => JSON.stringify(x, (k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.keys(v).sort().reduce((o, j) => (o[j] = v[j], o), {}) : v);      // the same data, whatever order its keys are in
 function syncBundle(){
   const st = {}; Object.keys(state).forEach(k => { if (!SYNC_LOCAL.includes(k)) st[k] = state[k]; });
-  return clone({v:1, state:st, tabs, saves, phrases:phrFavs, answers, log:practiceLog, review, time:timeLog});
+  return clone({v:1, state:st, tabs, saves, phrases:phrFavs, answers, log:practiceLog, review, time:timeLog, kits});
 }
 /* one thing, three ways: here (l), in Drive (r), as last synced here (b) */
 function syncPick(l, r, b, noBase){
@@ -45,7 +47,8 @@ function syncMerge(L, R, B){
   return {v:1, state:syncObj(L.state, R.state, B.state, nb, SYNC_LOCAL), tabs:syncKeyed(L.tabs, R.tabs, B.tabs, t => t.id, nb), saves:syncKeyed(L.saves, R.saves, B.saves, s => s.id, nb),
     phrases:syncKeyed(L.phrases, R.phrases, B.phrases, f => { try { return phrKey(f); } catch (e) { return sj(f); } }, nb),
     answers:log('answers', 't', 6000), log:log('log', 'ts', 3000), time:log('time', 'ts', 500),
-    review:{seeded:!!(rv(L.review).seeded || rv(R.review).seeded), items:syncObj(rv(L.review).items, rv(R.review).items, rv(B.review).items, nb)}};
+    review:{seeded:!!(rv(L.review).seeded || rv(R.review).seeded), items:syncObj(rv(L.review).items, rv(R.review).items, rv(B.review).items, nb)},
+    kits:Array.isArray(R.kits) ? syncKeyed(L.kits, R.kits, B.kits, k => k.id, nb) : L.kits || []};      // (Drive written by a version of the app from before kits synced has no list: it says nothing about them)
 }
 /* put the merged data to use here, checked the same way as when the app loads */
 function syncApply(M){
@@ -63,6 +66,8 @@ function syncApply(M){
   if (sj(M.log) !== sj(L.log)) { practiceLog = M.log.filter(e => e && e.ts); saveLog(); any = true; }
   if (sj(M.review) !== sj(L.review)) { review = {seeded:!!M.review.seeded, items:M.review.items || {}}; saveReview(); any = true; }
   if (sj(M.time) !== sj(L.time)) { timeLog = M.time.filter(x => x && x.ts); saveTimeLog(); any = true; }
+  if (M.kits && sj(M.kits) !== sj(L.kits)) { kits = M.kits.filter(k => k && /^k\d{1,15}$/.test(k.id)).map(k => Object.assign({id:k.id, name:String(k.name || 'My kit').slice(0, 30)}, BUILT[k.base] ? {base:k.base} : {}));
+    Object.keys(kitS).forEach(id => { if (!BUILT[id] && !kits.some(k => k.id === id)) delete kitS[id]; }); kitSave(); any = true; }
   if (any) render();
 }
 async function syncFetch(url, opt){
@@ -95,16 +100,53 @@ async function syncRun(){
       }
     }
     try { localStorage.setItem(SYNC_BASE, ms); } catch (e) {}
+    await syncKits(D, U);
     SYNC.pushed = sj(syncBundle()); SYNC.last = Date.now(); syncMetaSave();
   } catch (e) { SYNC.err = e.message === 'auth' ? '' : navigator.onLine === false ? 'offline, will sync when you are back online' : 'could not reach Google Drive, will try again'; }
   SYNC.busy = false; syncUi();
   if (SYNC.again) { SYNC.again = false; syncSoon(500); }
 }
+/* ---- your own kit sounds: each one a file in the same hidden folder (the audio itself; which kit and drum, and when it
+   was put there, in the file's properties). Three-way like the rest, against what this device last synced (SYNC_KITS:
+   sound id -> when it was saved): the newer one wins; one gone from a side where it was last synced is deleted. ---- */
+const SYNC_KITS = 'fretboard-atlas-sync-kits-v1', KITF = 'fretboard-atlas-kit-';
+async function syncKits(D, U){
+  SYNC.kitDirty = false;
+  let recs; try { recs = (await kitTx('readonly', s => s.getAll())) || []; } catch (e) { return; }      // (no database here: nothing to do)
+  const loc = new Map(recs.filter(r => r && r.id && (r.data || r.blob)).map(r => [r.id, r])), rem = new Map(); let tok = '';
+  do { const j = await (await syncFetch(D + '?spaces=appDataFolder&pageSize=1000&fields=nextPageToken,files(id,description,appProperties)&q=' + encodeURIComponent(`name contains '${KITF}'`) + (tok ? '&pageToken=' + encodeURIComponent(tok) : ''))).json();
+    (j.files || []).forEach(f => { const p = f.appProperties || {}; if (/^k\d{1,15}:\w{1,4}$/.test(p.sid || '')) rem.set(p.sid, {fid:f.id, at:+p.at || 1, desc:f.description}); }); tok = j.nextPageToken || ''; } while (tok);
+  let base = {}; try { base = JSON.parse(localStorage.getItem(SYNC_KITS)) || {}; } catch (e) {}
+  const next = {}, put = async (id, r, fid) => {
+    const at = +r.at || 1, M = {appProperties:{sid:id, at:String(at)}, description:JSON.stringify({name:r.name || 'sound', credit:r.credit || null, type:r.type || ''})};
+    if (!fid) Object.assign(M, {name:KITF + id.replace(':', '-'), parents:['appDataFolder']});
+    const fd = new FormData(); fd.append('metadata', new Blob([JSON.stringify(M)], {type:'application/json'})); fd.append('file', r.data instanceof Blob ? r.data : new Blob([r.data || r.blob], {type:r.type || 'application/octet-stream'}));
+    await syncFetch(U + (fid ? '/' + fid : '') + '?uploadType=multipart&fields=id', {method:fid ? 'PATCH' : 'POST', body:fd}); next[id] = at; };
+  let here = false;
+  for (const id of new Set([...loc.keys(), ...rem.keys()])) {
+    const l = loc.get(id), r = rem.get(id), b = base[id], [kit, drum] = id.split(':'), la = l ? +l.at || 1 : 0;
+    const known = kits.some(k => k.id === kit) && DK.some(d => d.id === drum);
+    if (!known || (!l && r && b === r.at) || (l && !r && b === la)) {      // its kit is gone, or the sound was taken away on one side
+      if (r) await syncFetch(D + '/' + r.fid, {method:'DELETE'});
+      if (l) { try { await kitTx('readwrite', s => s.delete(id)); } catch (e) {} if (kitS[kit] && kitS[kit][drum]) { delete kitS[kit][drum]; here = true; } }
+      continue; }
+    if (l && (!r || la > r.at)) await put(id, l, r && r.fid);
+    else if (r && (!l || r.at > la)) {      // newer in Drive: brought here, and ready to play
+      const data = await (await syncFetch(D + '/' + r.fid + '?alt=media')).arrayBuffer(); let d = {}; try { d = JSON.parse(r.desc) || {}; } catch (e) {}
+      const rec = {id, kit, drum, name:String(d.name || 'sound').slice(0, 40), credit:d.credit && typeof d.credit === 'object' ? d.credit : null, data, type:String(d.type || ''), size:data.byteLength, at:r.at};
+      try { await kitTx('readwrite', s => s.put(rec)); } catch (e) {}
+      try { (kitS[kit] = kitS[kit] || {})[drum] = Object.assign({name:rec.name}, rec.credit ? {credit:rec.credit} : {}, await kitDecode(data)); here = true; } catch (e) {}
+      next[id] = r.at; }
+    else next[id] = la;
+  }
+  try { localStorage.setItem(SYNC_KITS, JSON.stringify(next)); } catch (e) {}
+  if (here && state.tab === 'tab') render();
+}
 /* something was saved here: send it a few seconds later (only if it really changed) */
 
 function syncSoon(ms){
   clearTimeout(SYNC.timer);
-  SYNC.timer = setTimeout(() => { if (!SYNC.token || Date.now() > SYNC.exp) { SYNC.token = null; syncUi(); return; } if (ms >= 1000 && !SYNC.err && sj(syncBundle()) === SYNC.pushed) return; syncRun(); }, ms);
+  SYNC.timer = setTimeout(() => { if (!SYNC.token || Date.now() > SYNC.exp) { SYNC.token = null; syncUi(); return; } if (ms >= 1000 && !SYNC.err && !SYNC.kitDirty && sj(syncBundle()) === SYNC.pushed) return; syncRun(); }, ms);
 }
 function syncGis(){
   if (window.google && google.accounts && google.accounts.oauth2) return Promise.resolve();
@@ -127,7 +169,7 @@ function syncSignIn(){
 function syncSignOut(){
   if (SYNC.token && window.google) { try { google.accounts.oauth2.revoke(SYNC.token, () => {}); } catch (e) {} }
   clearTimeout(SYNC.timer); Object.assign(SYNC, {linked:false, token:null, exp:0, fid:null, last:0, err:'', pushed:''});
-  try { localStorage.removeItem(SYNC_BASE); } catch (e) {}
+  try { localStorage.removeItem(SYNC_BASE); localStorage.removeItem(SYNC_KITS); } catch (e) {}
   syncMetaSave(); syncUi(); toast('Signed out. Everything stays on this device, and in your Drive.');
 }
 const syncAgo = ts => { const s = (Date.now() - ts) / 1000; return s < 60 ? 'just now' : s < 3600 ? Math.round(s / 60) + ' min ago' : s < 86400 ? Math.round(s / 3600) + ' h ago' : new Date(ts).toLocaleDateString(); };
@@ -146,7 +188,7 @@ addEventListener('online', () => { if (SYNC.linked) syncSoon(300); });
 setInterval(() => { if (SYNC.linked && SYNC.token && document.visibilityState === 'visible') syncSoon(300); else syncUi(); }, 120000);      // see what the other devices changed
 if (SYNC.linked) syncGis().catch(() => {});
 syncUi();
-Object.assign(window.fretboardAtlas || {}, {syncMerge, syncBundle, syncApply, syncRun, get SYNC(){ return SYNC; }});      // for the tests
+Object.assign(window.fretboardAtlas || {}, {syncMerge, syncBundle, syncApply, syncRun, syncKits, get SYNC(){ return SYNC; }});      // for the tests
 $('#setSound').addEventListener('change', e => setSound(e.target.checked));
 $('#avTapBtn').addEventListener('pointerdown', avCalTap);
 $('#viewBtn').addEventListener('click', () => { const on = $('.bar').classList.toggle('showview'); $('#viewBtn').setAttribute('aria-expanded', String(on)); });

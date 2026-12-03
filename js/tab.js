@@ -368,7 +368,7 @@ const tbVelRow = q => `<div class="row nw"><div class="seg" aria-label="How hard
 /* ---- your own kits: sounds of your own on any drum, in kits you can switch between. Each drum track picks its kit
    (Built-in, or one of yours), so songs can sound different. A drum with no sound in a kit plays the built-in one.
    Drag a sound file onto a drum, or Load one in Kit (a phone's file picker). The sounds stay in this browser
-   (IndexedDB) like recordings; the kit names are in localStorage; neither is synced. Each sound is levelled when read in. ---- */
+   (IndexedDB) like recordings; the kit names are in localStorage; Google sync carries both (sync.js: syncKits). Each sound is levelled when read in. ---- */
 const KITKEY = 'fretboard-atlas-kits-v1';
 /* the kits that come with the app: CC0 one-shots from Freesound, in kits/ (a sound id each), loaded the first time a kit is used.
    Classic is the drums made on the spot. Lo-fi plays through a dull, slightly crunchy filter. */
@@ -383,7 +383,8 @@ const BUILT = {
 const KITBASES = [['', 'Classic']].concat(Object.entries(BUILT).map(([id, b]) => [id, b.name]));
 let kits = [];      // [{id:'k1', name, base}]: base is the kit a drum with no sound of yours plays
 try { const x = JSON.parse(localStorage.getItem(KITKEY)); if (Array.isArray(x)) kits = x.filter(k => k && /^k\d{1,15}$/.test(k.id)).map(k => Object.assign({id:k.id, name:String(k.name || 'My kit').slice(0, 30)}, BUILT[k.base] ? {base:k.base} : {})); } catch (e) {}
-const kitSave = () => { try { localStorage.setItem(KITKEY, JSON.stringify(kits)); } catch (e) {} };
+const kitSave = () => { try { localStorage.setItem(KITKEY, JSON.stringify(kits)); } catch (e) {} syncDirty(); };
+const kitSynced = () => { try { if (SYNC && SYNC.linked) { SYNC.kitDirty = true; syncSoon(4000); } } catch (e) {} };      // a sound of yours changed: Google sync sends it
 const kitS = {};      // kit id -> drum id -> {name, buf, gain}
 let kitDb = null, kitHits = 0, kitDelArm = null;
 const kitBuilt = {}, kitBuiltDone = {};      // a built-in kit: loading (a promise); done trying
@@ -433,10 +434,10 @@ async function kitSet(i, file, credit){
   (kitS[kit] = kitS[kit] || {})[D.id] = Object.assign({name}, x, credit ? {credit} : {});
   toast(made ? `${D.name}: ${name}, in a new kit, “${kits.find(k => k.id === kit).name}”` : `${D.name}: ${name}`); drumHit(i, 0, null, '', kit); render();
   // then kept for next time: the bytes themselves (stored in the database, not as a file beside it)
-  try { const data = await file.arrayBuffer(); await kitTx('readwrite', s => s.put({id:kit + ':' + D.id, kit, drum:D.id, name, credit:credit || null, data, type:file.type || '', size:data.byteLength, at:Date.now()})); }
+  try { const data = await file.arrayBuffer(); await kitTx('readwrite', s => s.put({id:kit + ':' + D.id, kit, drum:D.id, name, credit:credit || null, data, type:file.type || '', size:data.byteLength, at:Date.now()})); kitSynced(); }
   catch (e) { toast('Using it now, but this browser wouldn’t keep it for next time.'); }
 }
-async function kitClear(i){ const kit = kitCur(), D = DK[i]; if (!kit || BUILT[kit] || !D || !kitS[kit]) return; delete kitS[kit][D.id]; render(); try { await kitTx('readwrite', s => s.delete(kit + ':' + D.id)); } catch (e) {} }
+async function kitClear(i){ const kit = kitCur(), D = DK[i]; if (!kit || BUILT[kit] || !D || !kitS[kit]) return; delete kitS[kit][D.id]; render(); try { await kitTx('readwrite', s => s.delete(kit + ':' + D.id)); kitSynced(); } catch (e) {} }
 async function kitDelete(kit){
   const k = kits.find(x => x.id === kit); if (!k) return;
   kits = kits.filter(x => x !== k); kitSave(); const ids = Object.keys(kitS[kit] || {}); delete kitS[kit];

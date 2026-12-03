@@ -3327,6 +3327,56 @@
     delete A.tbAudC[601];
     S.tabLoop = lp; S.tabClick = ck; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
+  runAsync('google sync: your own kits', async () => {
+    const F = window.fretboardAtlas, cl = o => JSON.parse(JSON.stringify(o));
+    // the kit list rides in the sync file
+    { const B = cl(F.syncBundle()); B.kits = [{id:'k1', name:'Mac kit'}]; const L = cl(B), R = cl(B); R.kits.push({id:'k2', name:'Phone kit', base:'@808'});
+      eq('a kit made on the phone: here too', F.syncMerge(L, R, B).kits.map(k => k.name).join(), 'Mac kit,Phone kit');
+      const O = cl(R); delete O.kits; eq('Drive written by an older app (no list): the kits here are kept', F.syncMerge(L, O, B).kits.map(k => k.id).join(), 'k1');
+      R.kits = []; eq('deleted on the phone: gone here', F.syncMerge(L, R, B).kits.length, 0); }
+    // the sounds: a pretend Google Drive
+    const drive = new Map(); let nid = 0, gets = 0; const f0 = window.fetch, tok = [SYNC.token, SYNC.exp], kits0 = kits.slice(), base0 = localStorage.getItem('fretboard-atlas-sync-kits-v1');
+    window.fetch = async (url, o) => { o = o || {}; const u = new URL(url), id = u.pathname.split('/').pop(), m = o.method || 'GET', js = x => new Response(JSON.stringify(x), {status:200});
+      if (m === 'GET' && id === 'files') return js({files:[...drive.entries()].filter(([, f]) => f.name.includes('fretboard-atlas-kit-')).map(([id, f]) => ({id, description:f.description, appProperties:f.appProperties}))});
+      if (m === 'GET') { gets++; return new Response(drive.get(id).data, {status:200}); }
+      if (m === 'DELETE') { drive.delete(id); return new Response(null, {status:204}); }
+      const meta = JSON.parse(await o.body.get('metadata').text()), data = await o.body.get('file').arrayBuffer();
+      if (m === 'POST') { const k = 'f' + (++nid); drive.set(k, Object.assign(meta, {data})); return js({id:k}); }
+      Object.assign(drive.get(id), meta, {data}); return js({id}); };
+    try {
+      SYNC.token = 't'; SYNC.exp = Date.now() + 1e6; localStorage.removeItem('fretboard-atlas-sync-kits-v1');
+      const b = new OfflineAudioContext(1, 10, 44100).createBuffer(1, 4410, 44100); b.getChannelData(0).fill(0.3); const wav = await new Blob([wavOf(b)]).arrayBuffer();
+      const D = 'https://www.googleapis.com/drive/v3/files', U = 'https://www.googleapis.com/upload/drive/v3/files', K = 'k900001', sid = K + ':sn';
+      kits.push({id:K, name:'Phone kit', base:'@808'});
+      await kitTx('readwrite', s => s.put({id:sid, kit:K, drum:'sn', name:'snap', credit:null, data:wav, type:'audio/wav', size:wav.byteLength, at:1000}));
+      await F.syncKits(D, U);
+      const f1 = [...drive.values()].find(f => f.appProperties.sid === sid);
+      eq('the phone sends its snare up, as a file of its own', !!f1 && f1.data.byteLength === wav.byteLength && f1.appProperties.at, '1000');
+      eq('named and found by kit and drum', f1 && f1.name + ' ' + JSON.parse(f1.description).name, 'fretboard-atlas-kit-k900001-sn snap');
+      // now the Mac: it has the kit list (from the sync file) but not the sound
+      await kitTx('readwrite', s => s.delete(sid)); delete kitS[K]; localStorage.removeItem('fretboard-atlas-sync-kits-v1');
+      await F.syncKits(D, U);
+      eq('the Mac brings the snare down, ready to play', !!(kitS[K] && kitS[K].sn && kitS[K].sn.buf) && kitS[K].sn.name, 'snap');
+      eq('and keeps it for next time', ((await kitTx('readonly', s => s.get(sid))) || {}).at, 1000);
+      const g = gets; await F.syncKits(D, U); eq('nothing changed: nothing fetched again', gets - g + ' ' + drive.size, '0 1');
+      f1.appProperties.at = '2000'; f1.description = JSON.stringify({name:'fat snap'}); await F.syncKits(D, U);
+      eq('a newer sound in Drive replaces the one here', kitS[K].sn.name + ' ' + ((await kitTx('readonly', s => s.get(sid))) || {}).at, 'fat snap 2000');
+      const r3 = Object.assign(await kitTx('readonly', s => s.get(sid)), {at:3000, name:'mine'}); await kitTx('readwrite', s => s.put(r3)); await F.syncKits(D, U);
+      eq('a newer one here goes up', f1.appProperties.at + ' ' + JSON.parse(f1.description).name + ' ' + drive.size, '3000 mine 1');
+      await kitTx('readwrite', s => s.delete(sid)); await F.syncKits(D, U);
+      eq('taken off the drum here (✕): gone from Drive too', drive.size, 0);
+      await kitTx('readwrite', s => s.put({id:sid, kit:K, drum:'sn', name:'again', data:wav, at:4000})); await F.syncKits(D, U); eq('(up again)', drive.size, 1);
+      drive.clear(); await F.syncKits(D, U);
+      eq('taken off on the other device: gone here too', !!(await kitTx('readonly', s => s.get(sid))) || !!(kitS[K] && kitS[K].sn), false);
+      await kitTx('readwrite', s => s.put({id:sid, kit:K, drum:'sn', name:'again', data:wav, at:5000})); await F.syncKits(D, U); eq('(and up)', drive.size, 1);
+      kits.splice(kits.findIndex(k => k.id === K), 1); await F.syncKits(D, U);
+      eq('the kit deleted: its sounds go, here and in Drive', drive.size + ' ' + !!(await kitTx('readonly', s => s.get(sid))), '0 false');
+    } finally {
+      window.fetch = f0; SYNC.token = tok[0]; SYNC.exp = tok[1]; kits.length = 0; kits0.forEach(k => kits.push(k)); delete kitS.k900001;
+      try { await kitTx('readwrite', s => s.delete('k900001:sn')); } catch (e) {}
+      if (base0 === null) localStorage.removeItem('fretboard-atlas-sync-kits-v1'); else localStorage.setItem('fretboard-atlas-sync-kits-v1', base0);
+    }
+  });
   runAsync('importing audio files', async () => {
     const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab(), tk0 = takes.length;
     tab('tab'); click('[data-act="tbnew"]');
