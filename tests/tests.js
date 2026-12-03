@@ -2314,9 +2314,9 @@
     const C = A.tbClean(JSON.parse(JSON.stringify(TT())));
     eq('kinds, names and mixer kept', C.tracks.map(x => x.kind + ':' + x.name).join() + ' ' + C.gvol, 'gtr:Lead,drums:Drums,audio:Audio 1.2');
     { const X = A.tbClean({cols:[], gvol:9, gpan:'x', tracks:[{id:1, kind:'gtr', cols:[], vol:-1, pan:3}, {id:2, kind:'piano', cols:[]}]}); eq('bad mixer values and unknown kinds refused', [X.gvol, X.gpan, X.tracks.length, X.tracks[0].vol, X.tracks[0].pan].join(), ',,1,,'); }
-    // as many as twelve
-    for (let k = 0; k < 12; k++) { const b = q('[data-act="tbaddtrack"][data-v="gtr"]'); if (b) click('[data-act="tbaddtrack"][data-v="gtr"]'); }
-    eq('up to twelve more tracks', TT().tracks.length + ' ' + !!q('[data-act="tbaddtrack"]'), '12 false');
+    // as many as 31 (and the tab's own guitar)
+    for (let k = 0; k < 40; k++) { const b = q('[data-act="tbaddtrack"][data-v="gtr"]'); if (b) click('[data-act="tbaddtrack"][data-v="gtr"]'); }
+    eq('up to 31 more tracks', TT().tracks.length + ' ' + !!q('[data-act="tbaddtrack"]'), '31 false');
     A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; S.folds.tbmix = false; tab('layers');
   });
   run('audio tracks', () => {
@@ -3423,6 +3423,34 @@
     eq('one undo step for the whole recording', tbUndo.length - u0, 1); click('[data-act="tbundo"]'); eq('undo takes it all back', ns().length, 0);
     M.midi.acc = null; render(); has('not connected: a button to connect', txt('.midirow'), 'Connect a MIDI keyboard');
     M.midi.acc = acc0; S.keysStep = false; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });
+  run('shared reverb and delay returns', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab();
+    tab('tab'); click('[data-act="tbnew"]'); [[1, 3], [2, 2]].forEach(([s, f]) => cell(s, f)); click('[data-act="tbaddtrack"][data-v="keys"]');
+    const kt = TT().tracks[0]; kt.clips[0].notes = [[0, 24, 60, 100]];
+    eq('every track has a Rev and a Dly send', qa('[data-p="sr"]').length + ' ' + qa('[data-p="sd"]').length, '2 2');
+    has('and the mixer has the returns', txt('.retbox'), 'Reverb');
+    { const o0 = new OfflineAudioContext(2, 441, 44100), S0 = {srcs:[], mix:{}, dr:0, au:0}; A.tbEngine(o0, o0.destination, S0).pass(TT(), null, 0, t => t * 0.002, 0.002, 96, {}); eq('no track sends: no returns built', !!S0.ret, false); }
+    const slide = (sel, v) => { const el = q(sel); el.value = v; el.dispatchEvent(new Event('input', {bubbles:true})); };
+    slide(`[data-mix="${kt.id}"][data-p="sr"]`, 40); slide('[data-mix="0"][data-p="sd"]', 25);
+    eq('the sends are kept on the tracks', JSON.stringify(kt.sends) + ' ' + JSON.stringify(TT().gsends), '{"r":0.4} {"d":0.25}');
+    // played: each track's fader feeds its sends, the returns feed the Master
+    const o = new OfflineAudioContext(2, 4410, 44100), Sx = {srcs:[], mix:{}, dr:0, au:0};
+    A.tbEngine(o, o.destination, Sx).pass(TT(), null, 0, t => t * 0.002, 0.002, 96, {});
+    eq('a reverb return and a delay return, built once', !!(Sx.ret && Sx.ret.r && Sx.ret.r.node.cv && Sx.ret.d && Sx.ret.d.node.dly), true);
+    eq('each track’s send levels', [Sx.mix[kt.id].sends.r.gain.value, Sx.mix[kt.id].sends.d.gain.value, Sx.mix[0].sends.d.gain.value].map(v => +v.toFixed(2)).join(), '0.4,0,0.25');
+    eq('the delay at the song’s tempo (a dotted 8th)', Sx.ret.d.node.dly.delayTime.value.toFixed(3), (60 / TT().bpm * 0.75).toFixed(3));
+    tbp.mix = Sx.mix; tbp.ret = Sx.ret; slide(`[data-mix="${kt.id}"][data-p="sr"]`, 70); eq('a send moves while it plays', +Sx.mix[kt.id].sends.r.gain.value.toFixed(2), 0.7);
+    slide('[data-mix="-2"][data-p="vol"]', 50); eq('so does a return’s level', +Sx.ret.r.g.gain.value.toFixed(2), 0.5); tbp.mix = {}; tbp.ret = null;
+    click('[data-act="tbretd"][data-v="4"]'); click('[data-act="tbretr"][data-v="4"]'); click('[data-act="tbretf"][data-v="0.6"]');
+    eq('the returns’ settings', JSON.stringify(TT().ret), '{"r":{"size":4,"vol":0.5},"d":{"sync":"4","fb":0.6}}');
+    eq('all kept when saved', JSON.stringify(A.tbClean(JSON.parse(JSON.stringify(TT()))).ret) + ' ' + JSON.stringify(A.tbClean(JSON.parse(JSON.stringify(TT()))).tracks[0].sends), '{"r":{"size":4,"vol":0.5},"d":{"sync":"4","fb":0.6}} {"r":0.7}');
+    eq('what isn’t a send isn’t kept', JSON.stringify(A.tbClean({cols:[], gsends:{r:9, d:'x'}, ret:{r:{size:3}, d:{fb:0.9, vol:-1}}})), JSON.stringify(A.tbClean({cols:[]})));
+    const o2 = new OfflineAudioContext(2, 4410, 44100), Sd = {srcs:[], mix:{}, dr:0, au:0, dry:true};
+    A.tbEngine(o2, o2.destination, Sd).pass(TT(), null, 0, t => t * 0.002, 0.002, 96, {stem:true});
+    eq('a stem is made dry: no returns', !!Sd.ret, false);
+    click('[data-act="tbundo"]'); eq('undo works on the returns', TT().ret.d.fb, undefined);
+    A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
   run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));

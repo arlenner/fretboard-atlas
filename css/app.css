@@ -1219,3 +1219,7 @@ label.aimp{cursor:pointer}
 /* a MIDI keyboard */
 .pk.midi{box-shadow:inset 0 -6px 0 var(--accent)}
 .midichip{font-weight:650; font-size:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:999px; padding:3px 10px}
+/* the shared returns, in the mixer */
+.retbox{display:grid; gap:6px; border-top:1px solid var(--line); padding-top:8px; margin-top:4px}
+.retrow{flex-wrap:wrap; gap:6px 10px; align-items:center}
+.mixsend input{width:64px}
