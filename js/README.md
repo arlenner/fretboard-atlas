@@ -22,6 +22,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `record.js` | Recording onto tracks: regions, loop and punch recording, take stacks, arming and monitoring |
 | `clipedit.js` | Clip editing: split, repeat, fades, copy, trim |
 | `shortcuts.js` | Studio keyboard shortcuts, and the list of them (?) |
+| `tabselect.js` | `SheetSel`: selecting tab columns by hand: drag with a mouse; double-tap and slide with a finger |
 | `aimport.js` | Audio files onto audio tracks: picked, or dropped on the studio |
 | `groove.js` | A track's feel: swing and humanize as it plays; quantize for keys notes |
 | `midi.js` | A MIDI keyboard on keys tracks: played live, entered at the cursor, recorded |

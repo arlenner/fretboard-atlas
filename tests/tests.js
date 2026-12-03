@@ -3007,6 +3007,33 @@
     eq('cleaned when saved', JSON.stringify(A.tbClean({cols:[], tracks:[{id:1, kind:'drums', cols:[], seq:{res:4, bars:9, rep:0, h:[[0, 0], [0, 0], [99, 1], [1, 2, 'a'], [2, 3, 'x']]}}, {id:2, kind:'gtr', cols:[], seq:{res:4}}]}).tracks.map(x => x.seq || null)), '[{"res":4,"bars":1,"rep":4,"h":[[0,0],[1,2,"a"],[2,3]]},null]');
     S.folds.tbset = false; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
+  run('selecting tab columns by hand', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, T = () => A.tbDoc();
+    S.tabAdv = true; S.tabDur = 24; tab('tab'); click('[data-act="tbnew"]'); [3, 5, 7, 8, 10, 12].forEach(f => cell(1, f)); S.tabAdv = false;
+    const sh = q('#tbsheet'); sh.scrollIntoView({block:'center'});
+    const at = k => { const r = q(`#tbsheet .tbc[data-c="${k}"]`).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height * 0.6]; };
+    const sel = () => qa('#tbsheet .tbc.sel').map(e => e.dataset.c).join();
+    eq('six columns to pick from', T().cols.length, 6);
+    // a mouse: press on a column, drag across
+    const pm = (t, k, o) => { const [x, y] = at(k); (t === 'pointerdown' ? q(`#tbsheet .tbc[data-c="${k}"] i`) : document).dispatchEvent(new PointerEvent(t, Object.assign({clientX:x, clientY:y, bubbles:true, cancelable:true, pointerId:1, pointerType:'mouse', button:0}, o || {}))); };
+    pm('pointerdown', 1); pm('pointermove', 2); eq('dragging: the columns light up as it goes', sel(), '1,2'); pm('pointermove', 4); pm('pointerup', 4);
+    eq('let go: columns 2 to 5 selected', sel(), '1,2,3,4'); has('and the bar to copy them', txt('.tbselrow'), '4 selected');
+    click('#tbsheet .tbc[data-c="4"] i'); eq('the click at the end of the drag doesn’t move the cursor off it', sel(), '1,2,3,4');
+    click('[data-act="tbcopycols"]'); has('Copy', txt('#toast'), 'Copied 4 columns');
+    pm('pointerdown', 0); pm('pointerup', 0); eq('a press that doesn’t move: no selection', sel() + '|' + !!q('.tbselrow [data-act="tbcopycols"]'), '|false');
+    // a finger: double-tap and hold, then slide
+    let tid = 1; const tch = (t, k) => { const [x, y] = at(k), el = q(`#tbsheet .tbc[data-c="${k}"] i`), p = new Touch({identifier:tid, target:el, clientX:x, clientY:y}), end = t === 'touchend';
+      const ev = new TouchEvent(t, {touches:end ? [] : [p], targetTouches:end ? [] : [p], changedTouches:[p], bubbles:true, cancelable:true}); el.dispatchEvent(ev); return ev; };
+    tch('touchstart', 2); tch('touchend', 2); const t2 = tch('touchstart', 2);
+    eq('the second tap is held: the page doesn’t scroll or zoom', t2.defaultPrevented, true);
+    tch('touchmove', 3); tch('touchmove', 5); tch('touchend', 5);
+    eq('slid to the end: columns 3 to 6', sel(), '2,3,4,5');
+    click('[data-act="tbselclear"]'); tid = 2; tch('touchstart', 1); tch('touchend', 1); tch('touchstart', 1); tch('touchend', 1);
+    eq('a double-tap alone: that column', sel(), '1'); click('[data-act="tbselclear"]');
+    tid = 3; tch('touchstart', 0); tch('touchend', 0); const t1 = tch('touchstart', 4); tch('touchend', 4);
+    eq('two taps far apart: just taps (a finger still scrolls)', t1.defaultPrevented + '|' + sel(), 'false|');
+    A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });
   run('tracklist', () => {
     const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab();
     S.tabAdv = true; S.tabDur = 24; tab('tab'); click('[data-act="tbnew"]'); cell(1, 3); cell(1, 5); S.tabAdv = false;

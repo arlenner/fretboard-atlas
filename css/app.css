@@ -432,7 +432,7 @@ body.pv-done .neck-wrap{display:none !important}
 .tbx{display:grid; gap:10px; min-width:0}
 .tbx > .row{gap:8px}
 .tbname{flex:1 1 160px; min-width:0; max-width:320px}
-.tbsheet{display:flex; flex-wrap:nowrap; padding:8px 8px 4px 0; border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow-x:auto; overflow-y:hidden; outline:none; min-width:0; overscroll-behavior-x:contain; scroll-padding:0 40px}
+.tbsheet{display:flex; flex-wrap:nowrap; user-select:none; -webkit-user-select:none; padding:8px 8px 4px 0; border:1px solid var(--line); border-radius:10px; background:var(--surface); overflow-x:auto; overflow-y:hidden; outline:none; min-width:0; overscroll-behavior-x:contain; scroll-padding:0 40px}
 .tbnames{position:sticky; left:0; z-index:3; background:var(--surface); padding-left:6px; box-shadow:4px 0 6px -4px color-mix(in srgb, var(--ink, #000) 25%, transparent)}
 .tbbar{flex:none}
 .tbsheet:focus-visible, .tbsheet:focus{box-shadow:0 0 0 2px var(--accent)}
