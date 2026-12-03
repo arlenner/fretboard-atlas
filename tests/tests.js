@@ -3007,6 +3007,59 @@
     eq('cleaned when saved', JSON.stringify(A.tbClean({cols:[], tracks:[{id:1, kind:'drums', cols:[], seq:{res:4, bars:9, rep:0, h:[[0, 0], [0, 0], [99, 1], [1, 2, 'a'], [2, 3, 'x']]}}, {id:2, kind:'gtr', cols:[], seq:{res:4}}]}).tracks.map(x => x.seq || null)), '[{"res":4,"bars":1,"rep":4,"h":[[0,0],[1,2,"a"],[2,3]]},null]');
     S.folds.tbset = false; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
+  run('a tuning for each guitar track: 7 and 8 strings', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, T = () => A.tbDoc(), TT = () => A.tbTab(), tun0 = S.tuning, lane = () => tbLanes(TT())[0];
+    const pitches = L => tbSpans(L).map(x => x[2]).join();
+    try {
+      // tabs from before: the six strings they've been playing on
+      S.tuning = 'dropD'; eq('an older tab: in the neck’s tuning', A.tbClean({cols:[]}).tun, 'dropD');
+      S.tuning = 's7'; eq('the neck a 7-string: the top six, standard', A.tbClean({cols:[]}).tun, 'std');
+      S.tuning = 's8bass'; eq('the 8-string bass style: its top six are D standard', A.tbClean({cols:[]}).tun, 'dStd');
+      eq('a track too', A.tbClean({cols:[], tracks:[{id:2, kind:'gtr', cols:[]}, {id:3, kind:'gtr', rep:'bass', cols:[]}]}).tracks.map(x => x.tun || '-').join(), 'dStd,-');
+      eq('notes on a 7th and 8th string are kept on an 8-string', A.tbClean({tun:'s8', cols:[{d:24, n:[{s:7, f:1}, {s:6, f:2}]}]}).gclips[0].cols[0].n.length, 2);
+      eq('and not on a six', A.tbClean({tun:'std', cols:[{d:24, n:[{s:7, f:1}, {s:5, f:2}]}]}).gclips[0].cols[0].n.length, 1);
+      // a new tab: the neck's tuning, 7 strings
+      S.tuning = 's7'; S.tabAdv = true; S.tabDur = 24; tab('tab'); click('[data-act="tbnew"]');
+      eq('a new tab with the neck a 7-string: a 7-string tab', TT().tun, 's7');
+      eq('the sheet: seven lines, B at the bottom', qa('#tbsheet .tbnames i').map(e => e.textContent).join(''), 'EBGDAEB');
+      eq('the neck: seven strings', !!q('.cell[data-s="6"][data-f="0"]') + ' ' + !q('.cell[data-s="7"][data-f="0"]'), 'true true');
+      cell(0, 3); eq('tap the low B, 3rd fret: on the bottom line', JSON.stringify(TT().gclips[0].cols[0].n), '[{"s":0,"f":3}]');
+      eq('it plays a D (MIDI 38)', pitches(lane()), '38');
+      click('[data-act="tbaddtrack"][data-v="gtr"]'); eq('another guitar: the tab’s tuning', T().track.tun, 's7');
+      click('[data-act="tbaddtrack"][data-v="bass"]'); eq('a bass: a bass neck', T().track.tun + ' ' + tunOf(T().track).length, 'undefined 4');
+      handleTab('tbtrack', {dataset:{v:'0'}});
+      // a chord from the app: on the top six, where it sounds the same
+      S.tuning = 'std'; tbc.c = T().cols.length; tbChordAdd(7, 'maj'); const cs = T().cols[1].n.map(q => q.s);
+      eq('a G chord on a 7-string track: on the top six strings', Math.min(...cs) >= 1 && Math.max(...cs) <= 6, true);
+      eq('the same pitches as on a six', tbSpans({tun:'s7', cols:[T().cols[1]]}).map(x => x[2]).sort().join(), tbSpans({tun:'std', cols:[{d:24, n:pinVoicing({root:7, type:'maj'}, pinVoicings({root:7, type:'maj'}).sort((a, b) => shapeCenter(a.shape) - shapeCenter(b.shape))).shape}]}).map(x => x[2]).sort().join());
+      // text tab: seven lines out, and back in
+      const txt7 = tbText(TT()); eq('text tab: seven lines', txt7.split('\n').filter(l => /^\s*[A-Ga-g][#b♯♭]?\s*\|/.test(l)).length, 7);
+      const back = tbParse(txt7); eq('read back in: a 7-string tab, the same notes', back.tun + ' ' + JSON.stringify(back.gclips[0].cols[0].n), 's7 ' + JSON.stringify(TT().gclips[0].cols[0].n));
+      eq('the string names say Drop D: it’s read as Drop D', tbParse('e|---0---|\nB|---0---|\nG|---0---|\nD|---0---|\nA|---0---|\nD|---0---|').tun, 'dropD');
+      eq('eight lines, no names: an 8-string', tbParse(Array(8).fill('|---3---|').join('\n')).tun, 's8');
+      // changing a track's tuning
+      A.tabs.splice(0, A.tabs.length - n0); S.tuning = 'std'; click('[data-act="tbnew"]');
+      tbEdit(X => { X.cols.push({d:24, n:[{s:0, f:3}, {s:5, f:0}]}); }); const p0 = pitches(lane());
+      tbRetune('s7'); eq('6 to 7 strings, keeping the sound: on the same strings, the same pitches', JSON.stringify(TT().gclips[0].cols[0].n) + ' ' + pitches(lane()), '[{"s":1,"f":3},{"s":6,"f":0}] ' + p0);
+      has('it says what happened', txt('#toast'), '7-string');
+      tbRetune('dropD'); eq('to Drop D, keeping the sound: the low G moves up two frets', JSON.stringify(TT().gclips[0].cols[0].n) + ' ' + pitches(lane()), '[{"s":0,"f":5},{"s":5,"f":0}] ' + p0);
+      handleTab('tbtunkeep', {dataset:{v:'frets'}}); tbRetune('std'); eq('back to standard, keeping the frets: the same frets, a tone higher', JSON.stringify(TT().gclips[0].cols[0].n), '[{"s":0,"f":5},{"s":5,"f":0}]');
+      handleTab('tbundo', {dataset:{v:''}}); eq('⌘Z: back to Drop D, as it was', TT().tun + ' ' + JSON.stringify(TT().gclips[0].cols[0].n), 'dropD [{"s":0,"f":5},{"s":5,"f":0}]');
+      tbRetune('s7'); tbEdit(X => { X.cols[0].n = [{s:0, f:1}, {s:6, f:0}]; }); tbRetune('std');
+      eq('7 to 6 strings: a note on the low B with nowhere to go comes out', JSON.stringify(TT().gclips[0].cols[0].n), '[{"s":5,"f":0}]'); has('and it says so', txt('#toast'), '1 note had nowhere to go');
+      handleTab('tbtunkeep', {dataset:{v:'sound'}});
+      // copy on a six, paste on an eight: the same strings from the top
+      tbEdit(X => { X.cols[0].n = [{s:0, f:3}, {s:5, f:1}]; }); tbc.c = 0; tbSel = {a:0}; tbCopy(false);
+      click('[data-act="tbaddtrack"][data-v="gtr"]'); tbRetune('s8'); tbPasteCols();
+      eq('pasted onto an 8-string track: the same strings, counted from the top', JSON.stringify(T().cols[0].n), '[{"s":2,"f":3},{"s":7,"f":1}]');
+      // the picker
+      S.folds = Object.assign({}, S.folds, {tbgsnd:true}); render();
+      eq('Sound: the track’s tuning, by number of strings', q('#tbtun').value + ' ' + qa('#tbtun optgroup').map(g => g.label).join(), 's8 6-string,7-string,8-string');
+      q('#tbtun').value = 's7'; q('#tbtun').dispatchEvent(new Event('change', {bubbles:true})); eq('picking one changes it', T().track.tun, 's7');
+      click('[data-act="tbneck"][data-v="bass"]'); eq('on a bass neck: no guitar tuning', T().track.tun + ' ' + !q('#tbtun'), 'undefined true');
+      click('[data-act="tbneck"][data-v="gtr"]'); eq('back to a guitar neck: the tab’s tuning', T().track.tun, 'std');
+    } finally { S.tuning = tun0; S.tabAdv = false; S.folds.tbgsnd = false; tbTunKeep = 'sound'; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers'); }
+  });
   run('selecting tab columns by hand', () => {
     const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, T = () => A.tbDoc();
     S.tabAdv = true; S.tabDur = 24; tab('tab'); click('[data-act="tbnew"]'); [3, 5, 7, 8, 10, 12].forEach(f => cell(1, f)); S.tabAdv = false;

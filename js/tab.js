@@ -35,9 +35,9 @@ const FX_SYNC = {'4':1, '8':0.5, '8d':0.75, '16':0.25, '4t':2 / 3};
 const FX_MAXP = 12, FX_MAXPLUG = 6;      // pedals on a track, and how many of them can be plugins
 const ENV_P = {vol:['Volume', 0, 1.5, 1], pan:['Pan', -1, 1, 0], cut:['Filter', 40, 18000, 8000], drv:['Drive', 0, 1, 0.3], dly:['Delay', 0, 1, 0.25], rev:['Reverb', 0, 1, 0.25], pitch:['Pitch', -1200, 1200, 0]};      // pitch in cents: an octave either way
 function wamOk(u){ return typeof u === 'string' && /^https:\/\/[^\s"'<>]+\.m?js(\?[^\s"'<>]*)?$/i.test(u) && u.length <= 500; }
-function tbCleanCols(cs, dr){
+function tbCleanCols(cs, dr, top){      // top: the highest string number (a 7 or 8-string has more)
   return (Array.isArray(cs) ? cs : []).slice(0, TMAX).filter(c => c && tbDurOk(c.d)).map(c => {
-    const seen = new Set(), raw = (Array.isArray(c.n) ? c.n : []).filter(q => q && num(q.s, 0, dr ? DK.length - 1 : 5, -1) >= 0 && (dr || num(q.f, 0, 24, -1) >= 0) && !seen.has(q.s) && seen.add(q.s));
+    const seen = new Set(), raw = (Array.isArray(c.n) ? c.n : []).filter(q => q && num(q.s, 0, dr ? DK.length - 1 : top || 5, -1) >= 0 && (dr || num(q.f, 0, 24, -1) >= 0) && !seen.has(q.s) && seen.add(q.s));
     const n = dr ? raw.map(q => Object.assign({s:q.s, f:0}, q.t === 'g' || q.t === 'a' ? {t:q.t} : {})) : raw.map(q => Object.assign({s:q.s, f:q.f}, TTECH[q.t] ? {t:q.t} : {}, q.t !== 'x' && num(q.len, 1, 9999, 0) ? {len:q.len} : {}, q.dy === 'g' || q.dy === 'a' ? {dy:q.dy} : {}, q.at === 'T' || q.at === 'P' ? {at:q.at} : {}));
     return Object.assign({d:c.d, n}, typeof c.lab === 'string' && c.lab.trim() ? {lab:c.lab.trim().slice(0, 24)} : {}, !dr && c.pm === true ? {pm:true} : {});
   });
@@ -101,16 +101,16 @@ function tbClipView(o, c, isTab){
 }
 /* a track's clips, cleaned (an older track's one stream becomes its first clip) */
 function tbCleanNClips(x){
-  const kind = x.kind, src = Array.isArray(x.clips) && x.clips.length && !x.clips.some(c => c && c.take != null) ? x.clips : [{id:1, at:x.at, cols:x.cols, notes:x.notes, seq:x.seq}], ids = new Set();
+  const kind = x.kind, top = Math.max(6, TUNINGS[x.tun] && !tbIsBass(x) ? TUNINGS[x.tun].midi.length : 6) - 1, src = Array.isArray(x.clips) && x.clips.length && !x.clips.some(c => c && c.take != null) ? x.clips : [{id:1, at:x.at, cols:x.cols, notes:x.notes, seq:x.seq}], ids = new Set();
   const out = src.filter(c => c && typeof c === 'object').slice(0, 64).map(c => { let id = num(c.id, 1, 9e15, 0); if (!id || ids.has(id)) { id = 1; while (ids.has(id)) id++; } ids.add(id);
-    return Object.assign({id}, num(c.at, 1, 1e7, 0) ? {at:c.at} : {}, kind === 'keys' ? {notes:keysClean(c.notes)} : {cols:tbCleanCols(c.cols, kind === 'drums')}, kind === 'drums' && seqClean(c.seq) ? {seq:seqClean(c.seq)} : {}, typeof c.name === 'string' && c.name.trim() ? {name:c.name.trim().slice(0, 30)} : {}, num(c.len, 1, 1e6, 0) ? {len:c.len} : {}, num(c.rep, 2, 64, 0) ? {rep:c.rep} : {}); });      // len: its length (ticks); rep: repeats
+    return Object.assign({id}, num(c.at, 1, 1e7, 0) ? {at:c.at} : {}, kind === 'keys' ? {notes:keysClean(c.notes)} : {cols:tbCleanCols(c.cols, kind === 'drums', top)}, kind === 'drums' && seqClean(c.seq) ? {seq:seqClean(c.seq)} : {}, typeof c.name === 'string' && c.name.trim() ? {name:c.name.trim().slice(0, 30)} : {}, num(c.len, 1, 1e6, 0) ? {len:c.len} : {}, num(c.rep, 2, 64, 0) ? {rep:c.rep} : {}); });      // len: its length (ticks); rep: repeats
   return out.length ? out : [tbMkClip(kind)];
 }
 function tbClean(t){
   if (!t || typeof t !== 'object' || !(Array.isArray(t.cols) || Array.isArray(t.gclips))) return null;
   const ids = new Set(), tracks = (Array.isArray(t.tracks) ? t.tracks : []).filter(x => x && TB_KINDS[x.kind] && num(x.id, 1, 9e15, 0) && !ids.has(x.id) && ids.add(x.id)).slice(0, 31)
-    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}, x.kind !== 'audio' && feelClean(x.feel) ? {feel:feelClean(x.feel)} : {}, sendsClean(x.sends) ? {sends:sendsClean(x.sends)} : {}, num(x.grp, 1, 99, 0) ? {grp:x.grp} : {}));
-  return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat})},
+    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep !== 'bass' ? {tun:TUNINGS[x.tun] ? x.tun : tunLegacy()} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}, x.kind !== 'audio' && feelClean(x.feel) ? {feel:feelClean(x.feel)} : {}, sendsClean(x.sends) ? {sends:sendsClean(x.sends)} : {}, num(x.grp, 1, 99, 0) ? {grp:x.grp} : {}));
+  return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat, tun:t.tun}), tun:TUNINGS[t.tun] ? t.tun : tunLegacy()},
     t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 32)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, feelClean(t.gfeel) ? {gfeel:feelClean(t.gfeel)} : {}, sendsClean(t.gsends) ? {gsends:sendsClean(t.gsends)} : {}, retClean(t.ret) ? {ret:retClean(t.ret)} : {}, groupsClean(t.groups) ? {groups:groupsClean(t.groups)} : {}, secsClean(t.secs) ? {secs:secsClean(t.secs)} : {}, t.unit === 8 ? {unit:8} : {}, tempoClean(t.tempo) ? {tempo:tempoClean(t.tempo)} : {}, num(t.ggrp, 1, 99, 0) ? {ggrp:t.ggrp} : {}, tracks.length ? {tracks} : {},
     t.mfx && typeof t.mfx === 'object' ? {mfx:fxClean(t.mfx) || {chain:[]}} : {}, envClean(t.menv) ? {menv:envClean(t.menv)} : {}, tbVolOk(t.mvol) ? {mvol:t.mvol} : {}));      // the master: kept even with nothing on it (or the limiter would come back)
 }
@@ -142,7 +142,7 @@ function tbDoc(){
   tbVw = {T, tr, c, v}; return v;
 }
 /* every track as a lane to play: the tab's own guitar (id 0) first. Mixer: vol 0-1.5, pan -1..1, mute, solo. */
-const tbLanes = T => (tbLive(T), [Object.assign({id:0, kind:'gtr', name:'Guitar', snd:T.gsnd, mute:!!T.gmute, solo:!!T.gsolo, vol:T.gvol == null ? 1 : T.gvol, pan:T.gpan || 0, fx:T.gfx, env:T.genv, feel:T.gfeel, sends:T.gsends, grp:T.ggrp, clips:T.gclips || []}, tbMerge('gtr', T.gclips))].concat((T.tracks || []).map(x => x.kind === 'audio' ? Object.assign({vol:1, pan:0}, x) : Object.assign({vol:1, pan:0}, x, tbMerge(x.kind, x.clips)))));      // a track's clips, as one stream
+const tbLanes = T => (tbLive(T), [Object.assign({id:0, kind:'gtr', name:'Guitar', tun:T.tun, snd:T.gsnd, mute:!!T.gmute, solo:!!T.gsolo, vol:T.gvol == null ? 1 : T.gvol, pan:T.gpan || 0, fx:T.gfx, env:T.genv, feel:T.gfeel, sends:T.gsends, grp:T.ggrp, clips:T.gclips || []}, tbMerge('gtr', T.gclips))].concat((T.tracks || []).map(x => x.kind === 'audio' ? Object.assign({vol:1, pan:0}, x) : Object.assign({vol:1, pan:0}, x, tbMerge(x.kind, x.clips)))));      // a track's clips, as one stream
 const tbHeard = (T, L) => { const so = x => x.solo || !!(Groups.of(T, x) || {}).solo, g = Groups.of(T, L); return !L.mute && !(g && g.mute) && (!tbLanes(T).some(so) || so(L)); };      // with a group: its mute and solo too      // with any track soloed, only those
 /* is there anything to play, from this tick on (in a track that's heard)? */
 const tbHas = (T, tick) => !!T && tbLanes(T).some(L => { if (!tbHeard(T, L)) return false; if (L.kind === 'audio') return (L.clips || []).length > 0; if (L.kind === 'keys') return (L.notes || []).some(n => n[0] + (L.at || 0) >= tick); const st = tbStarts(L), o = L.at || 0; return L.cols.some((c, k) => c.n.length && st[k] + o >= tick); });
@@ -480,6 +480,7 @@ document.addEventListener('dragleave', e => { if (e.target && e.target.classList
 document.addEventListener('drop', e => { if (!kitHasFile(e)) return; const i = kitDropAt(e); document.querySelectorAll('.kitdrop').forEach(x => x.classList.remove('kitdrop')); if (i < 0) return; e.preventDefault(); const f = e.dataTransfer.files && e.dataTransfer.files[0]; if (f) kitSet(i, f); });
 document.addEventListener('change', e => {
   const el = e.target; if (!el || !el.dataset) return;
+  if (el.id === 'tbtun') { tbRetune(el.value); render(); return; }
   if (el.id === 'kitname') { const K = kits.find(k => k.id === kitCur()); if (K) { K.name = el.value.trim().slice(0, 30) || K.name; kitSave(); render(); } return; }
   if (el.dataset.kit == null || !el.files || !el.files[0]) return; kitSet(+el.dataset.kit, el.files[0]); el.value = '';
 });
@@ -800,7 +801,7 @@ function tbNeckCols(notes, tun){
 /* a guitar track moved onto a bass neck or back: the notes an octave down (or up), on the same string and fret where it has one,
    so the techniques stay; the guitar's two high strings find a place on the bass by pitch */
 function tbNeckSwap(tr, to){
-  const from = tunOf(tr); if (to === 'bass') tr.rep = 'bass'; else delete tr.rep; delete tr.snd;
+  const from = tunOf(tr); if (to === 'bass') { tr.rep = 'bass'; delete tr.tun; } else { delete tr.rep; tr.tun = TUNINGS[tr.tun] ? tr.tun : (tbTab() || {}).tun || tunLegacy(); } delete tr.snd;      // (back to a guitar: the tab's tuning)
   const tn = tunOf(tr), sh = to === 'bass' ? -12 : 12, fits = (s, p) => tn[s] != null && p - tn[s] >= 0 && p - tn[s] <= 24;
   (tr.clips || []).flatMap(cl => cl.cols || []).forEach(c => { const used = new Set(), n = [];      // every clip's columns
     c.n.slice().sort((x, y) => x.s - y.s).forEach(q => {
@@ -810,10 +811,28 @@ function tbNeckSwap(tr, to){
     });
     c.n = n; });
 }
+/* ---- a guitar track's tuning: 6, 7 or 8 strings, its own (the neck shows it while the track is written). Changing it
+   keeps what the notes sound like (they move to the frets that play them), or keeps the frets (and they sound in the new tuning). ---- */
+let tbTunKeep = 'sound';
+function tbTunHtml(T){
+  const L = T.track || T; if (T.kind || tbIsBass(L)) return ''; const cur = TUNINGS[L.tun] ? L.tun : tunLegacy();
+  const opts = [6, 7, 8].map(n => `<optgroup label="${n}-string">${Object.entries(TUNINGS).filter(([, t]) => t.midi.length === n).map(([k, t]) => `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(t.name.replace(/\s+/g, ' '))}</option>`).join('')}</optgroup>`).join('');
+  return `<div class="row nw tbtunrow"><span class="rl">Tuning</span><select id="tbtun" class="sel" aria-label="This track's tuning">${opts}</select></div>
+    <div class="row nw"><span class="rl">Changing it keeps</span><div class="seg" aria-label="Changing the tuning keeps"><button type="button" data-act="tbtunkeep" data-v="sound" aria-pressed="${tbTunKeep === 'sound'}" title="The notes move to the frets that play them in the new tuning">The sound</button><button type="button" data-act="tbtunkeep" data-v="frets" aria-pressed="${tbTunKeep === 'frets'}" title="The same frets, sounding in the new tuning">The frets</button></div></div>`;
+}
+/* a track down where a guitar sound has no recordings (an 8-string's low strings): the bass's recordings, loaded for it */
+const tbLowLoad = T => { if (T && tbLanes(T).some(L => L.kind === 'gtr' && !tbIsBass(L) && gsLowOf(tunOf(L)[0], gsOf(L)))) gsLoad(GS_LOW); };
+function tbRetune(key){
+  const T = tbDoc(), X = tbTab(); if (!T || !X || T.kind || !TUNINGS[key]) return; const tr = T.track, real = tr ? tr.__real || tr : X; if (tbIsBass(real)) return;
+  const from = tunOf(real), to = TUNINGS[key].midi, keep = tbTunKeep === 'frets'; if (real.tun === key) return; let lost = 0;
+  tbEditTab(() => { (real === X ? X.gclips : real.clips || []).forEach(cl => (cl.cols || []).forEach(c => { const n = tunMove(c.n, from, to, keep); lost += c.n.length - n.length; c.n = n; })); real.tun = key; });
+  tbVw = null; if (tbc.s >= to.length) tbc.s = to.length - 1; tbLowLoad(X); if (tbp.on && !tbp.rec) tbStart(0);
+  toast(`Now in ${TUNINGS[key].name.replace(/\s+/g, ' ')}. ${keep ? 'The same frets, in the new tuning' : 'Each note moved to the fret that plays it'}${lost ? `; ${lost} note${lost === 1 ? '' : 's'} had nowhere to go and came out` : ''}. ⌘Z undoes it.`);
+}
 function tbGsndHtml(T){
   const L = T.track || {kind:'gtr', snd:T.gsnd}, bass = tbIsBass(L), cur = gsOf(L);
   return fold('tbgsnd', 'Sound', esc(GSND[cur].name) + (bass ? ' · bass neck' : ''), `<div class="row tbtracks"><div class="seg wrapseg" aria-label="Its sound">${Object.entries(GSND).filter(([, s]) => !!s.bass === bass).map(([k, s]) => `<button type="button" data-act="tbgsnd" data-v="${k}" aria-pressed="${cur === k}">${esc(s.name)}</button>`).join('')}</div>
-    ${T.track ? `<div class="seg" aria-label="What it's written on"><button type="button" data-act="tbneck" data-v="gtr" aria-pressed="${!bass}">Guitar neck</button><button type="button" data-act="tbneck" data-v="bass" aria-pressed="${bass}">Bass neck</button></div>` : ''}</div>`, true);
+    ${T.track ? `<div class="seg" aria-label="What it's written on"><button type="button" data-act="tbneck" data-v="gtr" aria-pressed="${!bass}">Guitar neck</button><button type="button" data-act="tbneck" data-v="bass" aria-pressed="${bass}">Bass neck</button></div>` : ''}</div>${tbTunHtml(T)}`, true);
 }
 const tbRepOf = tr => tr.kind === 'keys' ? 'keys' : tbIsBass(tr) ? 'bass' : 'gtr';
 const tbRepHtml = tr => { const rep = tbRepOf(tr); return `<div class="row nw"><span class="rl">Write it on</span><div class="seg" aria-label="What it's written on">${[['gtr', 'Guitar neck'], ['bass', 'Bass neck'], ['keys', 'Keys']].map(([k, t]) => `<button type="button" data-act="tbrep" data-v="${k}" aria-pressed="${rep === k}">${t}</button>`).join('')}</div></div>`; };
@@ -821,9 +840,9 @@ function tbRep(tr, to){
   const from = tbRepOf(tr); if (from === to || !['gtr', 'bass', 'keys'].includes(to)) return false;
   const real = tr.__real || tr, clips = real.clips || [];
   // each clip's notes, as pitches and times (read while it's still what it was)
-  const notes = clips.map(c => from === 'keys' ? (c.notes || []).map(n => n.slice()) : tbSpans({kind:real.kind, rep:real.rep, cols:c.cols || []}).map(([s, e, p, v]) => [s, e - s, p, v]));
-  if (to === 'keys') { real.kind = 'keys'; delete real.rep; clips.forEach((c, i) => { c.notes = notes[i]; delete c.cols; delete c.seq; }); }
-  else { real.kind = 'wam'; if (to === 'bass') real.rep = 'bass'; else delete real.rep; delete real.snd; const tun = tunOf(real); clips.forEach((c, i) => { c.cols = tbNeckCols(notes[i], tun); delete c.notes; }); }
+  const notes = clips.map(c => from === 'keys' ? (c.notes || []).map(n => n.slice()) : tbSpans({kind:real.kind, rep:real.rep, tun:real.tun, cols:c.cols || []}).map(([s, e, p, v]) => [s, e - s, p, v]));
+  if (to === 'keys') { real.kind = 'keys'; delete real.rep; delete real.tun; clips.forEach((c, i) => { c.notes = notes[i]; delete c.cols; delete c.seq; }); }
+  else { real.kind = 'wam'; if (to === 'bass') { real.rep = 'bass'; delete real.tun; } else { delete real.rep; real.tun = TUNINGS[real.tun] ? real.tun : (tbTab() || {}).tun || tunLegacy(); } delete real.snd; const tun = tunOf(real); clips.forEach((c, i) => { c.cols = tbNeckCols(notes[i], tun); delete c.notes; }); }
   return true;
 }
 /* stop every plugin's notes (the tab stopped) */
@@ -1291,11 +1310,11 @@ function tbMuteHere(){
   const st = tbStarts(T); tbEdit(T => { T.cols[r.j].n.find(x => x.s === tbc.s).len = st[tbc.c] - st[r.j]; });
 }
 /* selecting columns: from the anchor to the cursor. The copied columns stay while the page is open, for any tab. */
-let tbSel = null, tbClip = null, tbShift = false;
+let tbSel = null, tbClip = null, tbClipTun = null, tbShift = false;      // (tbClipTun: the strings the copied columns were on)
 const tbRange = T => { if (!tbSel || !T.cols.length) return null; const a = Math.max(0, Math.min(tbSel.a, tbc.c, T.cols.length - 1)), b = Math.min(T.cols.length - 1, Math.max(tbSel.a, tbc.c)); return b >= a ? [a, b] : null; };
 function tbCopy(cut){
   const T = tbDoc(), r = T && tbRange(T); if (!r) return;
-  tbClip = clone(T.cols.slice(r[0], r[1] + 1)); tbSel = null;
+  tbClip = clone(T.cols.slice(r[0], r[1] + 1)); tbClipTun = T.kind ? null : tunOf(T.track || T); tbSel = null;
   if (cut) { tbEdit(T => T.cols.splice(r[0], r[1] - r[0] + 1)); tbc.c = r[0]; }
   toast(`${cut ? 'Cut' : 'Copied'} ${tbClip.length} column${tbClip.length === 1 ? '' : 's'}. Paste puts ${tbClip.length === 1 ? 'it' : 'them'} in at the cursor.`);
 }
@@ -1303,7 +1322,8 @@ function tbSelDel(){ const T = tbDoc(), r = T && tbRange(T); if (!r) return; tbS
 function tbPasteCols(){
   const T = tbDoc(); if (!T || !tbClip || !tbClip.length) return;
   if (T.cols.length + tbClip.length > TMAX) { toast('That would make the tab too long.'); return; }
-  const n = tbClip.length; tbSel = null; tbEdit(T => T.cols.splice(tbc.c, 0, ...clone(tbClip))); tbc.c += n;
+  const to = T.kind ? null : tunOf(T.track || T), cols = clone(tbClip).map(c => tbClipTun && to && tbClipTun.join() !== to.join() ? Object.assign(c, {n:tunMove(c.n, tbClipTun, to, true)}) : c);      // onto a track with other strings: the same strings, from the top
+  const n = cols.length; tbSel = null; tbEdit(T => T.cols.splice(tbc.c, 0, ...cols)); tbc.c += n;
 }
 /* triplet groups, for their brackets: three in the time of two (a "3"), or six 16th triplets filling a beat (a "6").
    A group never crosses a bar line; one that's cut short is marked as not full. */
@@ -1371,7 +1391,7 @@ function tbPut(s, f, fromNeck){
     if (T.kind === 'drums' && !off && (s === 2 || s === 3)) c.n = c.n.filter(q => q.s !== 5 - s);      // the hi-hat is open or closed, not both
   });
   tbc.s = s;
-  if (!off) { const wt = T.track && T.track.kind === 'wam' && wamI[T.track.id]; if (T.kind === 'drums') drumHit(s, 0, null, '', kitCur(), tbTapDest()); else if (wt && wt.inst) { const nn = tunOf(T.track)[s] + f, a = getAudio(); try { if (!wt.dest) wt.inst.audioNode.connect(master); wt.inst.audioNode.scheduleEvents({type:'wam-midi', time:a.currentTime, data:{bytes:[0x90, nn, 100]}}, {type:'wam-midi', time:a.currentTime + 0.5, data:{bytes:[0x80, nn, 0]}}); } catch (e) {} } else pluck(tunOf(T.track)[s] + f, 0, false, gsOf(T.track || {kind:'gtr', snd:T.gsnd}), tbTapDest); if (fromNeck && state.tabAdv) tbc.c = Math.min(tbc.c + 1, T.cols.length); }
+  if (!off) { const wt = T.track && T.track.kind === 'wam' && wamI[T.track.id]; if (T.kind === 'drums') drumHit(s, 0, null, '', kitCur(), tbTapDest()); else if (wt && wt.inst) { const nn = tunOf(T.track || T)[s] + f, a = getAudio(); try { if (!wt.dest) wt.inst.audioNode.connect(master); wt.inst.audioNode.scheduleEvents({type:'wam-midi', time:a.currentTime, data:{bytes:[0x90, nn, 100]}}, {type:'wam-midi', time:a.currentTime + 0.5, data:{bytes:[0x80, nn, 0]}}); } catch (e) {} } else pluck(tunOf(T.track || T)[s] + f, 0, false, gsOf(T.track || {kind:'gtr', snd:T.gsnd}), tbTapDest); if (fromNeck && state.tabAdv) tbc.c = Math.min(tbc.c + 1, T.cols.length); }
 }
 function tbTech(t){
   if ((tbDoc() || {}).kind) return;
@@ -1431,18 +1451,21 @@ function tbChordAdd(root, type){
   if (!v) { toast('No shape for that chord in this tuning.'); return; }
   if (tbc.c >= T.cols.length && T.cols.length >= TMAX) { toast('That tab is as long as it can be.'); return; }
   const name = pn(rootName(root, CHORDS[type].labels)) + CHORDS[type].sym;
-  tbEdit(T => { if (tbc.c >= T.cols.length) T.cols.push(tbNew()); Object.assign(T.cols[tbc.c], {n:v.shape.map(q => ({s:q.s, f:q.f})), lab:name.slice(0, 24)}); });
+  const tun = tunOf(T.track || T), sh = tbFromNeck(v.shape);
+  tbEdit(T => { if (tbc.c >= T.cols.length) T.cols.push(tbNew()); Object.assign(T.cols[tbc.c], {n:sh, lab:name.slice(0, 24)}); });
   tbLast = {root, type, name, vs, k:vs.indexOf(v), c:tbc.c};
-  strumMidis(v.shape.map(q => TUNINGS[state.tuning].midi[q.s] + q.f), .035, true);
+  strumMidis(sh.map(q => tun[q.s] + q.f), .035, true);
   if (state.tabAdv) tbc.c = Math.min(tbc.c + 1, T.cols.length);
 }
 function tbChordNext(){
   const T = tbDoc(), L = tbLast; if (!T || !L || !T.cols[L.c] || L.vs.length < 2) return;
-  L.k = (L.k + 1) % L.vs.length; const sh = L.vs[L.k].shape;
-  tbEdit(T => { T.cols[L.c].n = sh.map(q => ({s:q.s, f:q.f})); });
-  strumMidis(sh.map(q => TUNINGS[state.tuning].midi[q.s] + q.f), .035, true);
+  L.k = (L.k + 1) % L.vs.length; const sh = tbFromNeck(L.vs[L.k].shape), tun = tunOf(T.track || T);
+  tbEdit(T => { T.cols[L.c].n = sh; });
+  strumMidis(sh.map(q => tun[q.s] + q.f), .035, true);
 }
 /* ---- bringing things in from the rest of the app ---- */
+/* notes from the neck (its tuning, or a pinned shape's) onto the strings of the track being written, at the same pitch */
+const tbFromNeck = (ns, tuning) => { const T = tbDoc(); return tunMove(ns.map(q => ({s:q.s, f:q.f})), TUNINGS[tuning || state.tuning].midi, T ? tunOf(T.track || T) : TUNINGS[state.tuning].midi); };
 function tbInsert(cols, lab){
   const T = tbDoc(); if (!T || !cols.length) return;
   if (T.cols.length + cols.length > TMAX) { toast('That would make the tab too long.'); return; }
@@ -1456,22 +1479,22 @@ function tbFromPhrase(){
   const T = tbDoc(); if (T && !T.cols.length) T.bpm = PHR.bpm;
   const lead = tbRests(Math.round(ph.notes[0].t * TQ)) || [];      // a motif can start just after the beat
   tbInsert(lead.map(x => ({d:x, n:[]})).concat(ph.notes.flatMap((n, j) => { const d = Math.max(4, Math.round(n.d * TQ)), d0 = tbFit(d), r = tbRests(d - d0) || [];
-    return [Object.assign({d:d0, n:[Object.assign({s:n.s, f:n.f}, n.h ? {t:'h'} : {})]}, j === 0 || n.bar !== ph.notes[j - 1].bar ? {lab:String(ph.chords[n.bar]).slice(0, 24)} : {}), ...r.map(x => ({d:x, n:[]}))]; })), `phrase #${PHR.n}`);
+    return [Object.assign({d:d0, n:tbFromNeck([{s:n.s, f:n.f}]).map(q => Object.assign(q, n.h ? {t:'h'} : {}))}, j === 0 || n.bar !== ph.notes[j - 1].bar ? {lab:String(ph.chords[n.bar]).slice(0, 24)} : {}), ...r.map(x => ({d:x, n:[]}))]; })), `phrase #${PHR.n}`);
 }
 function tbFromPins(){
   const T = tbDoc(); if (!T) return;
-  const d = tbFit(tbBar(T)), cols = state.pins.map(p => { const sh = p.shape || (pinVoicing(p) || {}).shape; return sh && sh.length ? {d, n:sh.map(q => ({s:q.s, f:q.f})), lab:String(p.name).slice(0, 24)} : null; }).filter(Boolean);
+  const d = tbFit(tbBar(T)), cols = state.pins.map(p => { const sh = p.shape || (pinVoicing(p) || {}).shape; return sh && sh.length ? {d, n:tbFromNeck(sh, p.shape && TUNINGS[p.tuning] ? p.tuning : null), lab:String(p.name).slice(0, 24)} : null; }).filter(Boolean);
   if (!cols.length) { toast('Pin some chords on the Progression tab first.'); return; }
   tbInsert(cols, cols.length === 1 ? '1 chord' : cols.length + ' chords');
 }
 function tbFromPicks(){
   if (!state.picks.length) { toast('Pick notes in the Chord finder first.'); return; }
   const r = readings(state.picks).sel;
-  tbInsert([Object.assign({d:state.tabDur, n:state.picks.map(p => ({s:p.s, f:p.f}))}, r ? {lab:r.name.slice(0, 24)} : {})], r ? r.name : 'the picked notes');
+  tbInsert([Object.assign({d:state.tabDur, n:tbFromNeck(state.picks)}, r ? {lab:r.name.slice(0, 24)} : {})], r ? r.name : 'the picked notes');
 }
 /* ---- as plain text, to copy anywhere; and reading text tab back in ---- */
 function tbText(T){
-  const tun = tunOf(T.track), rws = strRows(tun.length), names = rws.map(s => { const n = DEFAULT[mod(tun[s])]; return s === tun.length - 1 && tun.length > 4 ? n.toLowerCase() : n; });
+  const tun = tunOf(T.track || T), rws = strRows(tun.length), names = rws.map(s => { const n = DEFAULT[mod(tun[s])]; return s === tun.length - 1 && tun.length > 4 ? n.toLowerCase() : n; });
   const nw = Math.max(...names.map(n => n.length)), out = [`${T.name} · ${T.bpm} bpm · ${T.beats}/${T.unit || 4}`];
   const last = [], blocks = []; let blk = null;
   const tups = tbTuplets(T);
@@ -1507,18 +1530,20 @@ const TB_STR = /^\s*[A-Ga-g][#b♯♭]?\s*[|:]/, TB_BARE = /^\s*\|?[-0-9hpbsx\/\
 const tbIsStr = l => typeof l === 'string' && (TB_STR.test(l) || (TB_BARE.test(l) && /---/.test(l)));
 function tbParse(txt){
   const L = String(txt || '').replace(/\r/g, '').replace(/\t/g, '    ').split('\n'), cols = [];
-  let name = '', bpm = 0, beats = 0, unit = 4, seen = false;
+  let name = '', bpm = 0, beats = 0, unit = 4, seen = false, NS = 0, tun = null;      // NS: strings a block (6, 7 or 8: the first block's); tun: the tuning its string names spell
   for (let i = 0; i < L.length; i++) {
     if (!seen && L[i].trim() && !tbIsStr(L[i])) {
       const m = L[i].match(/^(.*?) · (\d+) bpm · (\d+)\/([48])\s*$/);
       if (m) { name = m[1]; bpm = +m[2]; beats = +m[3]; unit = +m[4]; } else if (!name) name = L[i].trim().slice(0, 60);
     }
-    if (i + 5 >= L.length || ![0, 1, 2, 3, 4, 5].every(k => tbIsStr(L[i + k]))) continue;
+    let run = 0; while (i + run < L.length && tbIsStr(L[i + run])) run++;
+    if (run < 6) continue; const ns = run === 7 || run === 8 ? run : 6;      // (two six-line blocks with no line between: six at a time)
+    if (!NS) { NS = ns; tun = tbTunNamed(L.slice(i, i + ns)); } else if (ns !== NS) { i += run - 1; continue; }
     seen = true;
-    const B = L.slice(i, i + 6), from = B.map(l => { const m = l.match(/^\s*(?:[A-Ga-g][#b♯♭]?\s*)?[|:]?/); return m ? m[0].length : 0; });
+    const B = L.slice(i, i + ns), from = B.map(l => { const m = l.match(/^\s*(?:[A-Ga-g][#b♯♭]?\s*)?[|:]?/); return m ? m[0].length : 0; });
     const isPm = l => typeof l === 'string' && /^\s*P\.?M\.?/i.test(l) && /^[\sPpMm.\-_|~]+$/.test(l);
     const pmL = i > 0 && isPm(L[i - 1]) ? L[i - 1] : '', a0 = i - (pmL ? 2 : 1);
-    const above = a0 >= 0 && L[a0].trim() && !tbIsStr(L[a0]) && !isPm(L[a0]) ? L[a0] : '', below = L[i + 6] || '';
+    const above = a0 >= 0 && L[a0].trim() && !tbIsStr(L[a0]) && !isPm(L[a0]) ? L[a0] : '', below = L[i + ns] || '';
     const pms = []; if (pmL) { const re = /P\.?M\.?[-._~|]*/gi; let m; while ((m = re.exec(pmL))) pms.push([m.index, m.index + m[0].length]); }
     const rh = /^[\sWHQEST.3r]+$/.test(below) && /[WHQEST]/.test(below) ? below : '';
     const labs = []; if (above) { const re = /\S+(?: \S+)*/g; let m; while ((m = re.exec(above))) labs.push({x:m.index, t:m[0]}); }
@@ -1527,7 +1552,7 @@ function tbParse(txt){
       const n = [];
       B.forEach((l, r) => {
         if (x < from[r]) return;
-        const ch = l[x], pr = x > from[r] ? l[x - 1] : '', s = 5 - r;
+        const ch = l[x], pr = x > from[r] ? l[x - 1] : '', s = ns - 1 - r;
         if (/\d/.test(ch) && !/\d/.test(pr)) {
           let j = x; if (/\d/.test(l[x + 1] || '') && +l.slice(x, x + 2) <= 24) j = x + 1;
           const f = +l.slice(x, j + 1), nx = l[j + 1] || ''; if (f > 24) return;
@@ -1552,10 +1577,16 @@ function tbParse(txt){
       });
     }
     cols.push(...here.map(h => h.col));
-    i += 5 + (rh ? 1 : 0);
+    i += ns - 1 + (rh ? 1 : 0);
   }
   if (!cols.length) return null;
-  return tbClean({id:Date.now(), name:name || 'Pasted tab', bpm:bpm || 90, beats:beats || 4, unit, cols});
+  return tbClean(Object.assign({id:Date.now(), name:name || 'Pasted tab', bpm:bpm || 90, beats:beats || 4, unit, cols}, tun || NS > 6 ? {tun:tun || (NS === 7 ? 's7' : 's8')} : {}));
+}
+/* the tuning a text tab's string names spell (top line first: e B G D A E), if they're all there and it's one we know */
+function tbTunNamed(lines){
+  const pc = {c:0, d:2, e:4, f:5, g:7, a:9, b:11}, pcs = lines.map(l => { const m = l.match(/^\s*([A-Ga-g])([#b♯♭]?)\s*[|:]/); return m ? mod(pc[m[1].toLowerCase()] + (/[#♯]/.test(m[2]) ? 1 : m[2] ? -1 : 0)) : null; }).reverse();
+  if (pcs.some(p => p == null)) return null; const fit = k => TUNINGS[k].midi.length === pcs.length && TUNINGS[k].midi.every((m, s) => mod(m) === pcs[s]);
+  return fit(tunLegacy()) ? tunLegacy() : Object.keys(TUNINGS).find(fit) || null;
 }
 /* ---- a track's effects, in order: filter, EQ, drive, compressor, then delay and reverb sends. Only what's changed from
    these is saved. Envelopes: points [tick, value] for vol, pan, cut (filter cutoff), drv, dly, rev. ---- */
@@ -1597,7 +1628,7 @@ function envClean(x){
 }
 /* ---- drawing it ---- */
 function tbSheet(T){
-  const dr = T.kind === 'drums', bt = tbBar(T), bars = tbBars(T), last = [], tun = tunOf(T.track), rws = dr ? DROWS : strRows(tun.length), mutes = dr ? new Map() : tbMutes(T), rg = tbRange(T), tps = tbTuplets(T), tpOf = []; let tick = 0;
+  const dr = T.kind === 'drums', bt = tbBar(T), bars = tbBars(T), last = [], tun = tunOf(T.track || T), rws = dr ? DROWS : strRows(tun.length), mutes = dr ? new Map() : tbMutes(T), rg = tbRange(T), tps = tbTuplets(T), tpOf = []; let tick = 0;
   tps.forEach(g => { for (let k = g.from; k <= g.to; k++) tpOf[k] = g; });
   if (!dr && tbc.s >= tun.length) tbc.s = tun.length - 1;      // a bass has four strings
   const col = k => {
@@ -1667,7 +1698,7 @@ function renderTabPage(){
   if (T.kind === 'keys') return tbKeysPage(T, TT, list);
   const c = tbAt(T), q = c && c.n.find(z => z.s === tbc.s), dc = tbCurDur(), bars = tbBars(T), bi = bars.findIndex(b => tbc.c >= b.from && (tbc.c < b.to || b === bars[bars.length - 1]));
   const rd = !dr && c && c.n.length > 1 ? readings(c.n.filter(z => z.t !== 'x')).sel : null, ph = tbPhLayer();
-  const where = c ? `Column ${tbc.c + 1} of ${T.cols.length} · bar ${bi + 1} · ${dr ? DK[tbc.s].name : strOrd(tbc.s, tunOf(T.track).length) + ' string'}${rd ? ` · sounds like <b>${rd.name}</b>` : ''}${bars[bi] && bars[bi].ticks > tbBar(T) ? ` · this bar is longer than ${T.beats} beats` : ''}` : `New column · bar ${bi + 1}. ${dr ? 'Tap the drums' : 'Tap the neck'} to put ${dr ? 'hits' : 'notes'} in it${state.tabAdv ? '' : ', then Next ▶'}.`;
+  const where = c ? `Column ${tbc.c + 1} of ${T.cols.length} · bar ${bi + 1} · ${dr ? DK[tbc.s].name : strOrd(tbc.s, tunOf(T.track || T).length) + ' string'}${rd ? ` · sounds like <b>${rd.name}</b>` : ''}${bars[bi] && bars[bi].ticks > tbBar(T) ? ` · this bar is longer than ${T.beats} beats` : ''}` : `New column · bar ${bi + 1}. ${dr ? 'Tap the drums' : 'Tap the neck'} to put ${dr ? 'hits' : 'notes'} in it${state.tabAdv ? '' : ', then Next ▶'}.`;
   const sel = (() => { const rg = tbRange(T), pst = tbClip && tbClip.length ? `<button type="button" class="btn" data-act="tbpastecols" title="Put the copied columns in at the cursor">Paste ${tbClip.length}</button>` : '';
     if (!tbSel) return {bar:pst ? `<div class="row nw tbselrow">${pst}<span class="info">at the cursor</span></div>` : '', btn:`<button type="button" class="btn" data-act="tbselect"${T.cols.length ? '' : ' disabled'} title="Select columns to copy, cut or delete. Or drag across them (on a phone: double-tap and slide)">Select</button>`};
     return {bar:`<div class="row nw tbselrow"><span class="info"><b>${rg ? rg[1] - rg[0] + 1 : 0}</b> selected · tap or drag to the last column</span><button type="button" class="btn" data-act="tbcopycols"${rg ? '' : ' disabled'}>Copy</button><button type="button" class="btn" data-act="tbcut"${rg ? '' : ' disabled'}>Cut</button><button type="button" class="btn" data-act="tbseldel"${rg ? '' : ' disabled'}>Delete</button><button type="button" class="ib" data-act="tbselclear" aria-label="Stop selecting">✕</button>${pst}</div>`, btn:''};
@@ -1754,7 +1785,7 @@ function handleTab(act, b){
   const v = b.dataset.v, T = tbDoc();
   switch (act) {
     case 'tbnew': {
-      const t = tbClean({id:Date.now(), name:'Tab ' + (tabs.length + 1), bpm:state.metro.bpm || 90, beats:4, cols:[]});
+      const t = tbClean({id:Date.now(), name:'Tab ' + (tabs.length + 1), bpm:state.metro.bpm || 90, beats:4, cols:[], tun:state.tuning});      // in the neck's tuning (a 7 or 8-string too)
       tabs.unshift(t); storeTabs(); tbOpen(t.id); tbDelArm = null; render(); const s = $('#tbsheet'); if (s) s.focus({preventScroll:true}); return true;
     }
     case 'tbopen': tbOpen(+v); tbDelArm = null; render(); return true;
@@ -1763,7 +1794,7 @@ function handleTab(act, b){
       tabs = tabs.filter(t => t.id !== +v); storeTabs(); tbDelArm = null; if (state.tabCur === +v) tbOpen(null); render(); return true;
     case 'tbimport': {
       const el = $('#tbpaste'), t = el && tbParse(el.value);
-      if (!t) { toast('No tab found there. It needs six lines, one a string.'); return true; }
+      if (!t) { toast('No tab found there. It needs a line for each string: six, seven or eight.'); return true; }
       t.id = Date.now(); tabs.unshift(t); storeTabs(); tbOpen(t.id); render(); toast(`Read in ${t.cols.length} columns`); return true;
     }
   }
@@ -1772,7 +1803,7 @@ function handleTab(act, b){
     case 'tbtrack': tbGoTrack(+v); if (T.kind !== 'drums' && tbDoc().kind === 'drums' && state.neckHidden) setNeckHidden(false); break;
     case 'tbaddtrack': { const X = tbTab(), bs = v === 'bass', k = bs ? 'gtr' : TB_KINDS[v] ? v : 'drums'; let id = Date.now(); while ((X.tracks || []).some(x => x.id === id)) id++; if ((X.tracks || []).length >= TB_MAXTR) break;
       const n = bs ? (X.tracks || []).filter(tbIsBass).length : (X.tracks || []).filter(x => x.kind === k && !tbIsBass(x)).length + (k === 'gtr' ? 1 : 0), nm = bs ? 'bass' : k;      // a bass is a guitar track on a bass neck
-      tbEditTab(Y => { Y.tracks = (Y.tracks || []).concat([Object.assign({id, kind:k, name:n ? tbKindName(nm) + ' ' + (n + 1) : tbKindName(nm)}, bs ? {rep:'bass'} : {}, k === 'audio' ? {clips:[], cols:[]} : k === 'keys' ? {notes:[], cols:[]} : {cols:[]}, k === 'drums' && kitOf({kit:state.kitLast}) ? {kit:state.kitLast} : {}, k === 'drums' ? {seq:{res:4, bars:1, rep:4, h:[]}} : {})]); const nt = Y.tracks[Y.tracks.length - 1]; if (nt.seq) seqApply(nt, Y); });
+      tbEditTab(Y => { Y.tracks = (Y.tracks || []).concat([Object.assign({id, kind:k, name:n ? tbKindName(nm) + ' ' + (n + 1) : tbKindName(nm)}, bs ? {rep:'bass'} : k === 'gtr' || k === 'wam' ? {tun:Y.tun} : {}, k === 'audio' ? {clips:[], cols:[]} : k === 'keys' ? {notes:[], cols:[]} : {cols:[]}, k === 'drums' && kitOf({kit:state.kitLast}) ? {kit:state.kitLast} : {}, k === 'drums' ? {seq:{res:4, bars:1, rep:4, h:[]}} : {})]); const nt = Y.tracks[Y.tracks.length - 1]; if (nt.seq) seqApply(nt, Y); });
       tbGoTrack(id); if (k === 'drums' && state.neckHidden) setNeckHidden(false); break; }
     case 'tbmutetrack': case 'tbsolotrack': case 'tbmixmute': case 'tbmixsolo': {
       const X = tbTab(), id = act === 'tbmixmute' || act === 'tbmixsolo' ? +v : (tbTrack(X) || {id:0}).id, key = /solo/.test(act) ? 'solo' : 'mute', L = tbMixGet(X, id); if (!L) break;
@@ -1855,6 +1886,7 @@ function handleTab(act, b){
       if (!hit) toast('Put a note on this string first.'); break; }
     case 'tbgsnd': { const S = GSND[v], tr = T.track, X = tbTab(); if (!S) break; const L = tr || {kind:'gtr'}; if (!!S.bass !== tbIsBass(L)) break;
       tbEditTab(() => { if (tr) tr.snd = v; else X.gsnd = v; }); const m = tunOf(L)[1] + 3; Promise.resolve(gsLoad(v)).then(() => pluck(m, 0, true, v)); break; }      // a C, in its new sound
+    case 'tbtunkeep': tbTunKeep = v === 'frets' ? 'frets' : 'sound'; break;
     case 'tbneck': { const tr = T.track; if (!tr || tr.kind !== 'gtr' || (v === 'bass') === tbIsBass(tr)) break;
       tbEditTab(() => { tbNeckSwap(tr, v); }); tbVw = null; break; }
     case 'tbrep': { const tr = T.track; if (!tr || (tr.kind !== 'wam' && tr.kind !== 'keys')) break; const was = tbRepOf(tr); let ok = false;
@@ -1916,7 +1948,7 @@ function handleTab(act, b){
     case 'tbfade': clipFade(b.dataset.e === 'fo' ? 'fo' : 'fi', +v); break;
     case 'tbacopy': audCopy(); break;
     case 'tbonly': state.playOne = v === '1'; save(); if (tbp.on && !tbp.rec) tbStart(0); break;
-    case 'tbcell': if (tbShift && !tbSel) tbSel = {a:Math.min(tbc.c, Math.max(0, T.cols.length - 1))}; tbc = {c:Math.min(+b.dataset.c, T.cols.length), s:+b.dataset.s}; tbNum = null; { const z = tbAt(T), q = z && z.n.find(x => x.s === tbc.s); if (q && T.kind === 'drums') drumHit(q.s, 0, null, q.t, kitCur()); else if (q && q.t !== 'x') pluck(TUNINGS[state.tuning].midi[q.s] + q.f); } break;
+    case 'tbcell': if (tbShift && !tbSel) tbSel = {a:Math.min(tbc.c, Math.max(0, T.cols.length - 1))}; tbc = {c:Math.min(+b.dataset.c, T.cols.length), s:+b.dataset.s}; tbNum = null; { const z = tbAt(T), q = z && z.n.find(x => x.s === tbc.s); if (q && T.kind === 'drums') drumHit(q.s, 0, null, q.t, kitCur()); else if (q && q.t !== 'x') pluck(tunOf(T.track || T)[q.s] + q.f); } break;
     case 'tbbpm': T.bpm = Math.max(30, Math.min(300, T.bpm + +v)); storeTabs(); break;
     case 'tbbeats': tbEdit(T => { T.beats = Math.max(1, Math.min(12, T.beats + +v)); }); (tbTab().tracks || []).forEach(tr => { if (tr.seq) seqApply(tr, tbTab()); }); storeTabs(); break;
     case 'tbunit': { const u = +v === 8 ? 8 : 4, X = tbTab(); if ((X.unit || 4) === u) break;      // /4 and /8 swap keeping the bar's length (3/4 and 6/8); 4/4 becomes 8/8
@@ -2007,7 +2039,7 @@ function tbKey(e){
   switch (lk) {
     case 'ArrowLeft': tbc.c = Math.max(0, tbc.c - 1); return go();
     case 'ArrowRight': tbc.c = Math.min(n, tbc.c + 1); return go();
-    case 'ArrowUp': tbc.s = Math.min(tunOf(T.track).length - 1, tbc.s + 1); return go();
+    case 'ArrowUp': tbc.s = Math.min(tunOf(T.track || T).length - 1, tbc.s + 1); return go();
     case 'ArrowDown': tbc.s = Math.max(0, tbc.s - 1); return go();
     case 'Home': tbc.c = 0; return go();
     case 'End': tbc.c = n; return go();

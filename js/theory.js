@@ -211,7 +211,20 @@ const strOrd = (s, n = nStr()) => { const k = n - s; return k + (k === 1 ? 'st' 
 /* a bass neck (E A D G, an octave under the guitar's low strings), for an instrument track written on one */
 const BASS_TUN = [28, 33, 38, 43], BASS_GAUGE = [5, 4.3, 3.6, 2.9];
 const tbIsBass = tr => !!tr && (tr.kind === 'wam' || tr.kind === 'gtr') && tr.rep === 'bass';
-const tunOf = tr => tbIsBass(tr) ? BASS_TUN : TUNINGS[state.tuning].midi.slice(-6);      // the strings a track is written on (on a 7 or 8-string, a guitar track has the top six)
+/* the strings a track is written on: its own tuning (tr.tun; the tab's own guitar: the tab's), 6, 7 or 8 strings. A track
+   from before tracks had one: the top six of the neck's tuning, as it always was. String 0 is the lowest. */
+const tunOf = tr => tbIsBass(tr) ? BASS_TUN : tr && TUNINGS[tr.tun] ? TUNINGS[tr.tun].midi : TUNINGS[state.tuning].midi.slice(-6);
+/* the six-string tuning a track without one has been playing in (the top six of the neck's) */
+const tunLegacy = () => { const six = TUNINGS[state.tuning].midi.slice(-6).join(); return Object.keys(TUNINGS).find(k => TUNINGS[k].midi.length === 6 && TUNINGS[k].midi.join() === six) || 'std'; };
+/* notes from one set of strings onto another: the same string counted from the top (the same fret, or, keep: the same
+   pitch); a note that doesn't fit there (a string that isn't there, a fret off the neck) goes to the string it fits best */
+function tunMove(ns, from, to, keepFret){
+  const out = [], used = new Set(), d = to.length - from.length;
+  ns.forEach(q => { const p = from[q.s] + q.f; let s = q.s + d, f = keepFret ? q.f : p - to[s];
+    if (to[s] == null || f < 0 || f > 24 || used.has(s)) { s = -1; to.forEach((o, k) => { const ff = p - o; if (!used.has(k) && ff >= 0 && ff <= 24 && (s < 0 || ff < p - to[s])) s = k; }); if (s < 0) return; f = p - to[s]; }
+    used.add(s); out.push(Object.assign({}, q, {s, f})); });
+  return out;
+}
 /* the built-in sounds for a neck: k, the MIDI notes recorded (files sounds/<id>/<k>.flac); c, how sharp a recording is, in cents (measured), taken off */
 const GSND = {
   clean:{name:'Clean electric', k:[36, 41, 45, 48, 52, 55, 59, 64, 67, 71, 74, 80, 85], c:{45:18}},

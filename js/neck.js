@@ -155,7 +155,7 @@ function renderBoard(){
   const pinShape = viewPin && viewPin.shape ? viewPin.shape : null;
   const tabDoc = state.tab === 'tab' && !follow && !playPin ? tbDoc() : null, tabCol = tabDoc && !tabDoc.kind ? (tbAt(tabDoc) || {n:[]}).n.filter(q => q.t !== 'x') : null;
   const bass = !!tabDoc && tbIsBass(tabDoc.track) && !pvOn() && !quiz; if (bass) tun = BASS_TUN;      // an instrument track written on a bass: the neck is a bass
-  else if (tabCol && !pvOn() && !quiz) tun = tunOf(tabDoc.track);      // a guitar track: its six strings (the top six of a 7 or 8-string)
+  else if (tabCol && !pvOn() && !quiz) tun = tunOf(tabDoc.track || tabDoc);      // a guitar track: its own strings (6, 7 or 8, in its tuning)
   const NS = tun.length, gauge = bass ? BASS_GAUGE : gaugeOf(NS);
   const kitEl = $('#kit'), drv = !!tabDoc && tabDoc.kind === 'drums' && !pvOn() && !quiz, pkEl = $('#pkbox'), kv = !!tabDoc && tabDoc.kind === 'keys' && !pvOn() && !quiz;
   kitEl.hidden = !drv; pkEl.hidden = !kv; $('#boardScroll').hidden = drv || kv;
