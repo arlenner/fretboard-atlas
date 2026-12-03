@@ -191,10 +191,14 @@ function tbEngine(a, M, S){
   };
   return {out, aud, click, gtr, drums, pass};
 }
-/* play the tab, every track that isn't muted, from column `from` of the track being written */
+/* where Play starts when it isn't told: the song's start (This track: where that track's first clip starts), whichever clip is open */
+function tbSongFrom(T, only){ if (only == null || !T) return 0; const cs = tbClipsOf(T, only).filter(c => !c.alt); return cs.length ? Math.min(...cs.map(c => c.at || 0)) : 0; }
+/* play the tab, every track that isn't muted: from opt.tick, else column `from` (> 0) of the clip being written, else the song's start */
 function tbStart(from, opt){
   opt = opt || {}; if (state.playOne && opt.only == null && !opt.rec) opt.only = (tbTrack(tbTab()) || {id:0}).id;      // This track (recording always hears the song)
-  const A0 = tbDoc(), T0 = tbTab(); if (!A0 || (!opt.rec && !tbHas(T0, opt.tick != null ? opt.tick : tbStarts(A0)[Math.min(from, A0.cols.length)]))) return;
+  const A0 = tbDoc(), T0 = tbTab(); if (!A0) return;
+  if (opt.tick == null && !(from > 0)) opt.tick = tbSongFrom(T0, opt.only);
+  if (!opt.rec && !tbHas(T0, opt.tick != null ? opt.tick : tbStarts(A0)[Math.min(from, A0.cols.length)] + (A0.track ? A0.track.at || 0 : A0.gat || 0))) return;
   if (sp.on) scalePlayStop(true);
   tbStop(true);
   const a = getAudio(); if (!a) return;

@@ -23,7 +23,7 @@ function clipSplit(){
   if (t <= 0 || t >= (c.len > 0 ? c.len : len)) { toast('Put the cursor inside the clip, where it should be cut.'); return; }
   const cs = tbClipsOf(T, id), id2 = cs.reduce((m, x) => Math.max(m, x.id), 0) + 1, wasSteps = !!c.seq;
   tbEditTab(X => { const L = tbClipsOf(X, id), k = L.findIndex(x => x.id === c.id); if (k < 0) return; const [a, b] = splitNoteClip(kind, L[k], t, id2); L.splice(k, 1, a, b); });
-  tbClipSel[T.id + ':' + id] = id2; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; kst.at = 0;
+  tbClipSel[T.id + ':' + id] = id2; tbNoPick = false; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; kst.at = 0;
   toast(`Split: the second part starts on bar ${Math.floor(((c.at || 0) + t) / (tbBar(T))) + 1}${wasSteps ? ' (both are tab now, not steps)' : ''}.`);
 }
 /* an audio clip in two, at the audio cursor; with others in its stack, all of them, so each part can have its own take */

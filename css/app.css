@@ -760,6 +760,7 @@ body.wdopen{overflow:hidden}
 .fsbox .row.nw{flex-wrap:nowrap}
 .fsbox input{flex:1 1 auto; min-width:0}
 .fsres{gap:8px; align-items:center}
+.fslist{display:grid; gap:2px; max-height:min(420px, 55vh); overflow-y:auto; overscroll-behavior:contain}
 .fsn{display:grid; flex:1 1 auto; min-width:0}
 .fsn b, .fsn small{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
 .fsn b{font-size:13px} .fsn small{font-size:11px; color:var(--muted)}

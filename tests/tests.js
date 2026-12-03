@@ -2275,8 +2275,20 @@
     has('who made it, how long, the licence', txt('.fsres'), 'drummer1 · 0.4 s · CC0');
     q('#fsq').value = 'brush snare'; click('[data-act="tbfsgo"]'); eq('a search of your own', new URL(calls[1]).searchParams.get('query'), 'brush snare');
     click('[data-act="tbfsby"]'); eq('Include CC BY asks for both', new URL(calls[2]).searchParams.get('filter'), 'license:("Creative Commons 0" OR "Attribution") duration:[0 TO 4]');
+    eq('30 a page, the first', new URL(calls[2]).searchParams.get('page_size') + ' ' + new URL(calls[2]).searchParams.get('page'), '30 1');
+    // more than a page of them
+    Object.assign(F, {busy:false, res:[{id:1, name:'Tight snare', user:'drummer1', lic:'CC0', dur:0.42, prev:'p1', url:''}], next:true, count:812, page:1}); click('[data-act="tbmove"][data-v="-1"]');
+    has('how many there are', txt('.fsbox'), '1 of 812 found'); eq('in a list of its own, that scrolls', qa('.fslist .fsres').length, 1);
+    const nc = calls.length; click('[data-act="tbfsmore"]'); const um = new URL(calls[nc]);
+    eq('More results: the next page of the same search', [um.searchParams.get('page'), um.searchParams.get('query')].join(' '), '2 brush snare');
+    eq('the ones found stay while it looks', qa('.fsres').length + ' ' + /Searching/.test(txt('.fsbox')), '1 true');
+    handleTab('tbfsmore', {dataset:{v:''}}); eq('(not twice at once: the button waits too)', !q('[data-act="tbfsmore"]') + ' ' + calls.length, 'true ' + (nc + 1));
+    eq('a length to pick: 4 s to start with', qa('[data-act="tbfslen"]').map(b => b.textContent + (b.getAttribute('aria-pressed') === 'true' ? '*' : '')).join(), '2 s,4 s*,10 s,30 s');
+    click('[data-act="tbfslen"][data-v="30"]'); const ul = new URL(calls[calls.length - 1]);
+    eq('longer sounds: a new search, from the first page', [ul.searchParams.get('filter').replace(/^.*duration/, 'duration'), ul.searchParams.get('page')].join(' '), 'duration:[0 TO 30] 1');
+    F.len = 4;
     click('[data-act="tbfsclose"]'); eq('✕ closes it', q('.fsbox'), null);
-    click('[data-act="tbfs"][data-v="7"]'); eq('another drum, its own words', new URL(calls[3]).searchParams.get('query'), 'crash cymbal');
+    click('[data-act="tbfs"][data-v="7"]'); eq('another drum, its own words', new URL(calls[calls.length - 1]).searchParams.get('query'), 'crash cymbal');
     click('[data-act="tbfs"][data-v="7"]'); eq('Find again closes it', q('.fsbox'), null);
     window.fetch = realFetch; F.i = -1; F.res = null; F.busy = false; F.by = false; S.fsKey = '';
     A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; S.folds.tbkit = false; tab('layers');
@@ -3016,6 +3028,21 @@
     eq('dragged up: it’s higher', qa('.tlane:not(.tlmst)').map(x => +x.dataset.tl).join(), [0, g2, TT().tracks[0].id].join());
     eq('the mixer follows', qa('.mixrow .trname').map(x => x.value).join(), 'Guitar,Guitar 2,Drums');
     eq('saved: where it starts, and the order', JSON.stringify(A.tbClean(JSON.parse(JSON.stringify(TT()))).order || null) !== 'null', true);
+    // Play is the whole song, whichever clip is open (the guitar starts at bar 3 now)
+    const fc = S.tabFromCur, po = S.playOne, play = () => handleTab('tbplay', {dataset:{v:''}}); S.tabFromCur = false; S.playOne = false; S.tabTrack = 0;
+    play(); eq('Play on the guitar: from the song’s start, not its clip’s', A.tbp.on + ' ' + A.tbp.tk0, 'true 0'); play();
+    S.playOne = true; play(); eq('This track: from where its first clip starts', A.tbp.tk0, 192); play(); S.playOne = false;
+    S.tabFromCur = true; render(); play(); eq('Play from the cursor still starts at the cursor', A.tbp.tk0, 192); play(); S.tabFromCur = fc; S.playOne = po;
+    // picking a clip, and letting it go
+    const picked = () => !!q('.tlane[data-tl="0"] [data-tlclip].sel'), b2 = q('.tlane[data-tl="0"] [data-tlbody]').getBoundingClientRect();
+    render(); eq('the clip being written is picked', picked(), true);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'Escape', bubbles:true}));
+    eq('Esc: no clip picked', picked(), false); has('and says Play plays the song', txt('#toast'), 'whole song');
+    const tapAt = x => { const L0 = q('.tlane[data-tl="0"]'); (x > b2.left + bar * 2 ? L0.querySelector('[data-tlclip]') : L0.querySelector('[data-tlbody]')).dispatchEvent(pe('pointerdown', x, b2.top + 10)); document.dispatchEvent(pe('pointerup', x, b2.top + 10)); };
+    tapAt(b2.left + bar * 2.5); eq('a tap on the clip picks it again', picked(), true);
+    tapAt(b2.left + bar * 0.5); eq('a tap on an empty stretch lets it go', picked(), false);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:'d', metaKey:true, bubbles:true})); eq('nothing picked: ⌘D leaves the clips be', TT().gclips.length, 1);
+    tapAt(b2.left + bar * 2.5);
     // open a track
     click(`[data-act="tbtlopen"][data-v="${TT().tracks[0].id}"]`); eq('tap a name: opens that track', S.tabView + ' ' + S.tabTrack, 'edit ' + TT().tracks[0].id);
     click('[data-act="tbview"][data-v="list"]'); q(`.tlane[data-tl="0"] [data-tlbody]`).dispatchEvent(new MouseEvent('dblclick', {bubbles:true})); eq('double tap a strip: opens it', S.tabView + ' ' + S.tabTrack, 'edit 0');

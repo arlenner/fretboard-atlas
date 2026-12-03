@@ -6,7 +6,7 @@
 
 const KB_LIST = [
   ['Space', 'Play / stop'], ['R', 'Record / stop'], ['S', 'Split the clip at the cursor'], ['⌘D', 'Duplicate the clip, right after it'],
-  ['← →', 'Nudge the clip a beat (⇧ a bar, ⌥ a 16th)'], ['↑ ↓', 'The track above / below'], ['⌫', 'Delete the clip'],
+  ['← →', 'Nudge the clip a beat (⇧ a bar, ⌥ a 16th)'], ['↑ ↓', 'The track above / below'], ['⌫', 'Delete the clip'], ['Esc', 'No clip picked'],
   ['M', 'Mute the track'], ['⇧S', 'Solo the track'], ['L', 'Loop on / off'], ['K', 'Click on / off'],
   [', .', 'Cursor back / on a bar'], ['Home', 'Cursor to the start'], ['[ ]', 'The section before / after'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo'], ['?', 'This list']
 ];
@@ -17,6 +17,7 @@ const kbAct = (act, v) => handleTab(act, {dataset:{v:v == null ? '' : String(v)}
 function kbClip(){
   const T = tbTab(), A = tbDoc(); if (!T || !A) return null;
   if (A.kind === 'audio') return tbClipOf(A, tba.clip);
+  if (tbNoPick) return null;
   const tr = tbTrack(T); return tbClipCur(T, tr ? tr.id : 0);
 }
 function kbNudge(dtk){
@@ -40,12 +41,14 @@ function kbTrack(d){
 function kbDelete(){
   const A = tbDoc(); if (!A) return;
   if (A.kind === 'audio') { if (!tba.clip) return; kbAct('tbclipdel'); toast('Clip deleted. ⌘Z brings it back.'); return; }
+  if (tbNoPick) return;
   const T = tbTab(), tr = tbTrack(T); if (tbClipsOf(T, tr ? tr.id : 0).length < 2) { toast('That’s the track’s only clip.'); return; }
   tbClipAct('tbnclipdel'); tbClipAct('tbnclipdel'); toast('Clip deleted. ⌘Z brings it back.'); tbRender();      // (the button asks twice; a key press is meant)
 }
 function kbDuplicate(){
   const A = tbDoc(); if (!A) return;
   if (A.kind === 'audio') { if (!tba.clip) { toast('Pick a take to duplicate first.'); return; } kbAct('tbacopy'); return; }
+  if (tbNoPick) { toast('Pick a clip to duplicate first.'); return; }
   tbClipAct('tbnclipdup'); tbRender();
 }
 /* the list, over the page (Esc or a tap closes it) */
@@ -66,10 +69,11 @@ document.addEventListener('keydown', e => {
   const A = tbDoc(), T = tbTab(), cmd = e.metaKey || e.ctrlKey, k = e.key, lk = k.length === 1 ? k.toLowerCase() : k;
   // the guitar / drum tab sheet has keys of its own: only what it doesn't use gets through
   const sheet = e.target && e.target.id === 'tbsheet' && A && A.kind !== 'audio' && A.kind !== 'keys' && !(A.track && A.track.seq);
-  if (sheet && !(cmd && lk === 'd') && k !== '?') return;
+  if (sheet && !(cmd && lk === 'd') && k !== '?' && k !== 'Escape') return;
   if (e.target && e.target.id === 'tbsheet' && (k === ' ' || (cmd && /^[zy]$/.test(lk)))) return;      // its own play and undo
   const onBtn = e.target && e.target.closest && e.target.closest('button, a, [role="button"], [data-act]');
   const go = fn => { e.preventDefault(); fn(); };
+  if (k === 'Escape' && !cmd) { if (tbUnpick()) go(() => { toast('No clip picked. Play plays the whole song.'); render(); }); return; }      // (the sheet's own Esc, clearing a selection, comes first)
   if (cmd && !e.altKey) {
     if (lk === 'd') return go(kbDuplicate);
     if (lk === 'z') return go(() => kbAct(e.shiftKey ? 'tbredo' : 'tbundo'));

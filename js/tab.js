@@ -184,7 +184,7 @@ function tbClipBar(T){
 function tbClipAct(act, v){
   const T = tbTab(); if (!T) return false; const tr = tbTrack(T), id = tr ? tr.id : 0; if (tr && tr.kind === 'audio') return false;
   const kind = tr ? tr.kind : 'gtr', bt = tbBar(T), cs = tbClipsOf(T, id), cur = tbClipCur(T, id), next = () => cs.reduce((m, c) => Math.max(m, c.id), 0) + 1;
-  const go = c => { tbClipSel[T.id + ':' + id] = c.id; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; tbSel = null; kst.at = 0; kst.sel = -1; };
+  const go = c => { tbClipSel[T.id + ':' + id] = c.id; tbNoPick = false; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; tbSel = null; kst.at = 0; kst.sel = -1; };
   if (act === 'tbnclip') { const c = cs.find(x => x.id === +v); if (c) go(c); return false; }
   if (act === 'tbnclipnew') { const end = cs.reduce((m, c) => Math.max(m, (c.at || 0) + Math.max(bt, tbClipLen(kind, c))), 0),      /* an empty clip takes a bar */ at = Math.ceil(end / bt) * bt, c = tbMkClip(kind, next(), at);
     tbEditTab(X => { tbClipsOf(X, id).push(c); }); go(c); toast('A new clip at bar ' + (at / bt + 1)); return false; }
@@ -488,22 +488,27 @@ kitLoadAll();
    kept on this device and sent only to Freesound. Short sounds only; CC0 (no credit needed) unless you add CC-BY,
    whose credit is kept with the sound and listed under the kit. ---- */
 const FS_Q = {bd:'kick drum one shot', sn:'snare drum one shot', hh:'closed hihat', oh:'open hihat', t1:'high tom drum', t2:'tom drum', ft:'floor tom', cr:'crash cymbal', rd:'ride cymbal'};
-const fs = {i:-1, q:'', res:null, busy:false, err:'', by:false, prev:null, keyEdit:false};
+const fs = {i:-1, q:'', res:null, busy:false, err:'', by:false, prev:null, keyEdit:false, page:0, next:false, count:0, len:4};
+const FS_LENS = [[2, '2 s'], [4, '4 s'], [10, '10 s'], [30, '30 s']];      // how long a sound can be (a ringing crash or a riser wants more than a hit)
 const fsLic = l => /zero|publicdomain/i.test(l) ? 'CC0' : /by-nc/i.test(l) ? 'CC BY-NC' : /\/by\//i.test(l) || /^attribution$/i.test(l) ? 'CC BY' : /sampling/i.test(l) ? 'Sampling+' : String(l || '').slice(0, 20);
 const fsKey = () => String(state.fsKey || '').trim();
-async function fsSearch(){
-  const key = fsKey(); if (!key || fs.i < 0) return;
-  fs.busy = true; fs.err = ''; fs.res = null; render();
+/* a search (more: the next page of it, added to the list) */
+async function fsSearch(more){
+  const key = fsKey(); if (!key || fs.i < 0 || (more && fs.busy)) return;
+  if (!more) { fs.res = null; fs.page = 0; fs.next = false; fs.count = 0; }
+  const seq = fs.seq = (fs.seq || 0) + 1, stale = () => seq !== fs.seq;      // a new search while one is out: the old answer is dropped
+  fs.busy = true; fs.err = ''; render();
   const lic = fs.by ? 'license:("Creative Commons 0" OR "Attribution")' : 'license:"Creative Commons 0"';
-  const u = 'https://freesound.org/apiv2/search/text/?' + new URLSearchParams({query:fs.q, filter:lic + ' duration:[0 TO 4]', fields:'id,name,username,license,duration,previews,url', page_size:'15', sort:'score', token:key});
+  const u = 'https://freesound.org/apiv2/search/text/?' + new URLSearchParams({query:fs.q, filter:lic + ` duration:[0 TO ${fs.len}]`, fields:'id,name,username,license,duration,previews,url', page_size:'30', page:String(fs.page + 1), sort:'score', token:key});
   try {
     const r = await fetch(u);
     if (r.status === 401 || r.status === 403) throw new Error('key');
     if (!r.ok) throw new Error('http ' + r.status);
-    const j = await r.json();
-    fs.res = (j.results || []).map(x => ({id:x.id, name:String(x.name || 'sound').slice(0, 60), user:String(x.username || '').slice(0, 40), lic:fsLic(x.license), dur:+x.duration || 0, prev:x.previews && (x.previews['preview-hq-mp3'] || x.previews['preview-lq-mp3']), url:x.url}))
-      .filter(x => x.prev && (x.lic === 'CC0' || (fs.by && x.lic === 'CC BY')));
-  } catch (e) { fs.err = e.message === 'key' ? 'Freesound didn’t accept that API key. Check it, or make a new one.' : 'Couldn’t reach Freesound from here. Check the connection and try again.'; }
+    const j = await r.json(), had = new Set((fs.res || []).map(x => x.id)); if (stale()) return;
+    fs.page++; fs.next = !!j.next; fs.count = +j.count || 0;
+    fs.res = (fs.res || []).concat((j.results || []).filter(x => !had.has(x.id)).map(x => ({id:x.id, name:String(x.name || 'sound').slice(0, 60), user:String(x.username || '').slice(0, 40), lic:fsLic(x.license), dur:+x.duration || 0, prev:x.previews && (x.previews['preview-hq-mp3'] || x.previews['preview-lq-mp3']), url:x.url}))
+      .filter(x => x.prev && (x.lic === 'CC0' || (fs.by && x.lic === 'CC BY'))));
+  } catch (e) { if (stale()) return; fs.err = e.message === 'key' ? 'Freesound didn’t accept that API key. Check it, or make a new one.' : 'Couldn’t reach Freesound from here. Check the connection and try again.'; }
   fs.busy = false; render();
 }
 function fsPlay(k){
@@ -524,11 +529,13 @@ function fsHtml(i){
   if (!key || fs.keyEdit) return `<div class="fsbox"><b>Find a ${DK[i].name.toLowerCase()} on Freesound</b>
     <span class="hint tip">Freesound needs a free account and an API key: sign in at freesound.org, then get one at <a href="https://freesound.org/apiv2/apply" target="_blank" rel="noopener">freesound.org/apiv2/apply</a> (any name and description will do) and paste the "Client secret/Api key" here. It stays on this device and only goes to Freesound.</span>
     <div class="row nw"><input class="task-in" id="fskey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="API key" aria-label="Freesound API key" value="${esc(key)}"><button type="button" class="btn primary" data-act="tbfskey">Save</button><button type="button" class="ib" data-act="tbfsclose" aria-label="Close">✕</button></div></div>`;
-  const res = fs.busy ? '<span class="info">Searching…</span>' : fs.err ? `<span class="info">${esc(fs.err)}</span>` : !fs.res ? '' : !fs.res.length ? '<span class="info">Nothing found. Try other words.</span>'
-    : fs.res.map((x, k) => `<div class="row nw fsres"><button type="button" class="ib" data-act="tbfsplay" data-v="${k}" aria-label="Hear ${esc(x.name)}">▶</button><span class="fsn"><b>${esc(x.name)}</b><small>${esc(x.user)} · ${x.dur.toFixed(1)} s · ${x.lic}</small></span><button type="button" class="btn" data-act="tbfsuse" data-v="${k}">Use</button></div>`).join('');
+  const busy = fs.busy ? '<span class="info">Searching…</span>' : fs.err ? `<span class="info">${esc(fs.err)}</span>` : '';
+  const res = !fs.res ? busy : !fs.res.length && !fs.busy ? busy || `<span class="info">Nothing found${fs.len < 30 ? ' this short. Try a longer length, or' : '. Try'} other words.</span>`
+    : `<span class="info fscount">${fs.res.length} of ${fs.count.toLocaleString()} found</span><div class="fslist">` + fs.res.map((x, k) => `<div class="row nw fsres"><button type="button" class="ib" data-act="tbfsplay" data-v="${k}" aria-label="Hear ${esc(x.name)}">▶</button><span class="fsn"><b>${esc(x.name)}</b><small>${esc(x.user)} · ${x.dur.toFixed(1)} s · ${x.lic}</small></span><button type="button" class="btn" data-act="tbfsuse" data-v="${k}">Use</button></div>`).join('') + '</div>';
   return `<div class="fsbox"><div class="row nw"><input class="task-in" id="fsq" type="search" enterkeyhint="search" autocomplete="off" aria-label="Search Freesound" value="${esc(fs.q)}"><button type="button" class="btn primary" data-act="tbfsgo">Search</button><button type="button" class="ib" data-act="tbfsclose" aria-label="Close">✕</button></div>
-    <div class="row"><button type="button" class="chip${fs.by ? ' sel' : ''}" data-act="tbfsby" aria-pressed="${fs.by}" title="Also sounds that ask to be credited. The credit is kept with the sound and listed under the kit.">Include CC BY</button><button type="button" class="chip" data-act="tbfskeyedit">API key…</button></div>
-    ${res}</div>`;
+    <div class="row"><button type="button" class="chip${fs.by ? ' sel' : ''}" data-act="tbfsby" aria-pressed="${fs.by}" title="Also sounds that ask to be credited. The credit is kept with the sound and listed under the kit.">Include CC BY</button><button type="button" class="chip" data-act="tbfskeyedit">API key…</button>
+      <span class="cl">Up to</span><div class="seg" aria-label="How long a sound can be">${FS_LENS.map(([n, t]) => `<button type="button" data-act="tbfslen" data-v="${n}" aria-pressed="${fs.len === n}">${t}</button>`).join('')}</div></div>
+    ${res}${fs.res && fs.res.length ? busy || (fs.next ? `<div class="row"><button type="button" class="btn" data-act="tbfsmore">More results</button></div>` : '') : ''}</div>`;
 }
 /* the credits for the sounds in a kit that ask for them */
 function fsCredits(kit){
@@ -1015,7 +1022,7 @@ function tbClipSegs(kind, clips){
 /* the picked clip's grips, to trim it by a finger: its end (an audio clip: its start too) */
 const tlGrips = (x, w, H, both) => `<rect class="mgrip" data-edge="r" x="${(x + w - 8).toFixed(1)}" y="2" width="16" height="${H - 4}" rx="4"/>${both ? `<rect class="mgrip" data-edge="l" x="${(x - 8).toFixed(1)}" y="2" width="16" height="${H - 4}" rx="4"/>` : ''}`;
 function tbMini(T, L, W, H){
-  const X = t => (t * TL_PX).toFixed(1), sel = (tbTrack(T) || {id:0}).id === L.id ? (L.kind === 'audio' ? tba.clip : (tbClipCur(T, L.id) || {}).id) : null; let s = '';
+  const X = t => (t * TL_PX).toFixed(1), sel = (tbTrack(T) || {id:0}).id === L.id ? (L.kind === 'audio' ? tba.clip : tbNoPick ? null : (tbClipCur(T, L.id) || {}).id) : null; let s = '';
   if (L.kind === 'audio') (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudC[c.take], d = (tbClipDur(c) || 4 * 60 / T.bpm) * tbRepOfC(c), w = (Tempo.after(T, c.at, d) - c.at) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
     if (A && A.peaks) { let p = ''; const N = A.peaks.length, cols = Math.max(2, Math.floor(w / 3)); for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor((c.off / A.buf.duration + d / A.buf.duration * x / cols) * N))] * (H / 2 - 5); p += `M${(c.at * TL_PX + x * 3).toFixed(1)} ${H / 2 - v}V${H / 2 + v}`; } g += `<path d="${p}" class="mwave"/>`; }
     else if (!A) tbAudLoad(c.take);
@@ -1051,7 +1058,9 @@ function tbListHtml(T){
    down. A tap on a clip picks it (the one the editor writes); hold it, or double tap, to open it. */
 let tlDrag = null, tlTap = null, tlTap0 = null;      // (tlTap: a finger down, not yet a tap or a scroll; tlTap0: the last tap, for a double tap)
 const tbClipList = (X, id) => id ? ((X.tracks || []).find(x => x.id === id) || {}).clips || [] : (X.gclips || []);
-function tbClipPick(id, clip){ const T = tbTab(); if (!T) return; const L = id ? (T.tracks || []).find(x => x.id === id) : null; if (L && L.kind === 'audio') tba.clip = clip; else tbClipSel[T.id + ':' + id] = clip; }
+let tbNoPick = false;      // no note clip picked (Esc, or a tap on an empty stretch of a lane; an audio track's is tba.clip null): nothing highlighted, and the shortcuts that act on a clip leave it be
+function tbUnpick(){ const A = tbDoc(), had = A && A.kind === 'audio' ? tba.clip != null : !tbNoPick; tba.clip = null; tbNoPick = true; return !!had; }
+function tbClipPick(id, clip){ const T = tbTab(); if (!T) return; tbNoPick = false; const L = id ? (T.tracks || []).find(x => x.id === id) : null; if (L && L.kind === 'audio') tba.clip = clip; else tbClipSel[T.id + ':' + id] = clip; }
 document.addEventListener('pointerdown', e => {
   const grip = e.target.closest && e.target.closest('[data-tlgrip]'), body = !grip && e.target.closest && e.target.closest('[data-tlbody]'); if (!grip && !body) return;
   const id = +(grip ? grip.dataset.tlgrip : body.dataset.tlbody), lane = e.target.closest('.tlane'), cg = body && e.target.closest('[data-tlclip]'), clip = cg ? +cg.dataset.tlclip : null;
@@ -1074,7 +1083,7 @@ document.addEventListener('pointermove', e => {
 document.addEventListener('pointerup', () => {
   if (!tlDrag) return; const d = tlDrag; tlDrag = null; clearTimeout(d.hold);
   const T = tbTab(); if (!T) return;
-  if (!d.moved) { if (d.kind === 'h' && d.clip != null) { const now = Date.now(), dbl = d.touch && tlTap0 && tlTap0.clip === d.clip && tlTap0.id === d.id && now - tlTap0.at < 450; tlTap0 = {id:d.id, clip:d.clip, at:now}; tbClipPick(d.id, d.clip); if (dbl) tbTlOpen(d.id); else render(); } return; }      // a tap on a clip: it's the one written
+  if (!d.moved) { if (d.kind === 'h' && d.clip != null) { const now = Date.now(), dbl = d.touch && tlTap0 && tlTap0.clip === d.clip && tlTap0.id === d.id && now - tlTap0.at < 450; tlTap0 = {id:d.id, clip:d.clip, at:now}; tbClipPick(d.id, d.clip); if (dbl) tbTlOpen(d.id); else render(); } else if (d.kind === 'h' && tbUnpick()) render(); return; }      // a tap on a clip: it's the one written (on an empty stretch: none is)
   if (d.kind === 'h' && d.edge) { if (d.dtk) clipTrim(T, d.id, d.clip, d.edge, d.dtk); tbClipPick(d.id, d.clip); if (tbp.on && !tbp.rec) tbStart(0); render(); return; }      // trimmed
   if (d.kind === 'h' && d.bars) { const bt = tbBar(T), dt = d.bars * bt;
     tbEditTab(X => { const tr = d.id ? (X.tracks || []).find(x => x.id === d.id) : null, audio = tr && tr.kind === 'audio';
@@ -1089,9 +1098,9 @@ document.addEventListener('dblclick', e => { const b = e.target.closest && e.tar
 document.addEventListener('pointermove', e => { const t = tlTap; if (t && e.pointerId === t.pid && Math.hypot(e.clientX - t.x, e.clientY - t.y) > 10) { clearTimeout(t.hold); tlTap = null; } });
 document.addEventListener('pointerup', e => { const t = tlTap; if (!t || e.pointerId !== t.pid) return; tlTap = null; clearTimeout(t.hold);
   const now = Date.now(), dbl = t.clip != null && tlTap0 && tlTap0.clip === t.clip && tlTap0.id === t.id && now - tlTap0.at < 450; tlTap0 = {id:t.id, clip:t.clip, at:now};
-  if (t.clip != null) tbClipPick(t.id, t.clip); if (dbl) tbTlOpen(t.id); else render(); });
+  if (t.clip != null) tbClipPick(t.id, t.clip); else tbUnpick(); if (dbl) tbTlOpen(t.id); else render(); });
 document.addEventListener('pointercancel', () => { if (tlTap) { clearTimeout(tlTap.hold); tlTap = null; } if (tlDrag) { clearTimeout(tlDrag.hold); tlDrag = null; render(); } });      // the page scrolled
-function tbTlOpen(id){ state.tabView = 'edit'; tbGoTrack(id); render(); }
+function tbTlOpen(id){ tbNoPick = false; state.tabView = 'edit'; tbGoTrack(id); render(); }
 const tbViewSeg = () => arrBoth() ? `` : `<div class="seg" aria-label="View"><button type="button" data-act="tbview" data-v="list" aria-pressed="${state.tabView === 'list'}" title="Every track on one timeline">▦ Tracks</button><button type="button" data-act="tbview" data-v="edit" aria-pressed="${state.tabView !== 'list'}" title="The track being written">✎ Edit</button></div>`;
 function tbListPage(TT, list){
   return `<div class="tbx"><div class="row nw tbtracks">${tbViewSeg()}${arrOnly('tbonly tbonly2')}</div><div class="row tbtracks tbadd">${(TT.tracks || []).length < TB_MAXTR ? ['gtr', 'bass', 'keys', 'drums', 'audio', 'wam'].map(k => `<button type="button" class="chip" data-act="tbaddtrack" data-v="${k}">＋ ${tbKindName(k)}</button>`).join('') : ''}${aimpBtn()}</div>
@@ -1876,6 +1885,8 @@ function handleTab(act, b){
     case 'tbfs': if (fs.i === +v) { fs.i = -1; break; } fs.i = +v; fs.q = FS_Q[DK[+v].id] || DK[+v].name; fs.res = null; fs.err = ''; fs.keyEdit = false; if (fsKey()) { fsSearch(); return true; } break;
     case 'tbfsgo': { const el = $('#fsq'); if (el) fs.q = el.value.trim() || fs.q; fsSearch(); return true; }
     case 'tbfsby': fs.by = !fs.by; if (fsKey() && fs.i >= 0) { fsSearch(); return true; } break;
+    case 'tbfsmore': fsSearch(true); return true;
+    case 'tbfslen': { const n = +v; if (!FS_LENS.some(x => x[0] === n) || fs.len === n) return true; fs.len = n; const el = $('#fsq'); if (el) fs.q = el.value.trim() || fs.q; if (fsKey() && fs.i >= 0) { fsSearch(); return true; } break; }
     case 'tbfsplay': fsPlay(+v); return true;
     case 'tbfsuse': fsUse(+v); return true;
     case 'tbfsclose': fs.i = -1; fs.keyEdit = false; if (fs.prev) { fs.prev.pause(); fs.prev = null; } break;
@@ -1910,9 +1921,9 @@ function handleTab(act, b){
     case 'tbbeats': tbEdit(T => { T.beats = Math.max(1, Math.min(12, T.beats + +v)); }); (tbTab().tracks || []).forEach(tr => { if (tr.seq) seqApply(tr, tbTab()); }); storeTabs(); break;
     case 'tbunit': { const u = +v === 8 ? 8 : 4, X = tbTab(); if ((X.unit || 4) === u) break;      // /4 and /8 swap keeping the bar's length (3/4 and 6/8); 4/4 becomes 8/8
       tbEditTab(Y => { if (u === 8) { Y.unit = 8; Y.beats = Math.min(12, Y.beats * 2); } else { delete Y.unit; Y.beats = Math.max(1, Math.round(Y.beats / 2)); } (Y.tracks || []).forEach(tr => { if (tr.seq) seqApply(tr, Y); }); }); break; }
-    case 'tbplay': if (tbp.on) tbStop(true); else if (T.kind === 'audio') tbStart(0, state.tabFromCur ? {tick:tba.at} : {}); else if (T.kind === 'keys') tbStart(0, state.tabFromCur ? {tick:kst.at + (T.track.at || 0)} : {}); else tbStart(state.tabFromCur && tbc.c < T.cols.length && T.cols.slice(tbc.c).some(x => x.n.length) ? tbc.c : 0); break;
+    case 'tbplay': if (tbp.on) tbStop(true); else if (T.kind === 'audio') tbStart(0, state.tabFromCur ? {tick:tba.at} : {}); else if (T.kind === 'keys') tbStart(0, state.tabFromCur ? {tick:kst.at + (T.track.at || 0)} : {}); else if (state.tabFromCur && tbc.c < T.cols.length && T.cols.slice(tbc.c).some(x => x.n.length)) tbStart(tbc.c, {tick:tbPosTick()}); else tbStart(0); break;
     case 'tbfromcur': state.tabFromCur = !state.tabFromCur; break;
-    case 'tbplayhere': tbStart(tbc.c); break;
+    case 'tbplayhere': tbStart(tbc.c, {tick:tbPosTick()}); break;
     case 'tbloop': state.tabLoop = !state.tabLoop; break;
     case 'tbfeel': feelSet(tbTab(), (tbTrack(tbTab()) || {id:0}).id, b.dataset.e, +v); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbquant': keysQuantize(+v); break;
@@ -2023,7 +2034,7 @@ function tbKey(e){
     }
     case '.': { const d = tbCurDur(); tbSetDur(d.b, d.m === 'dot' ? '' : 'dot'); return go(); }
     case 't': { if (e.shiftKey) { handleTab('tbatk', {dataset:{v:'T'}}); return go(); } const d = tbCurDur(); tbSetDur(d.b, d.m === 'tri' ? '' : 'tri'); return go(); }      // Shift+T: slap
-    case ' ': case 'Enter': if (tbp.on) tbStop(true); else tbStart(k === 'Enter' && tbc.c < n ? tbc.c : 0); return go();
+    case ' ': case 'Enter': if (tbp.on) tbStop(true); else if (k === 'Enter' && tbc.c < n) tbStart(tbc.c, {tick:tbPosTick()}); else tbStart(0); return go();
   }
 }
 
