@@ -18,6 +18,11 @@ function tbStop(quiet){
   document.querySelectorAll('.tbc.on').forEach(e => e.classList.remove('on'));
   if (!quiet) render();
 }
+/* the song's tick at an audio-clock time, while it plays (the pass that was playing then; on the tempo map) */
+function tbpTick(t){
+  const T = tbTab(); if (!tbp.on || !tbp.spt || !T) return null; const P = tbp.passes.filter(p => p.base <= t).pop() || {base:tbp.base, tk0:tbp.tk0};
+  return Tempo.tick(T, Tempo.sec(T, P.tk0) + (t - P.base));
+}
 /* an envelope's value at a tick: flat before the first point and after the last, a straight line between */
 /* how an envelope goes from a point to the next: a line, smooth (an S), fast then slow, slow then fast, or held until the next */
 const ENV_CV = {'':'Line', s:'Smooth', f:'Fast', w:'Slow', h:'Hold'};
@@ -96,22 +101,22 @@ function tbEngine(a, M, S){
   };
   /* an audio track: each clip (each of its repeats) from where the tab starts, faded in and out as it's set; returns the tick its last clip ends.
      A take of a stack that isn't the one playing is left out; past the end of a region being looped, cut. */
-  const aud = (L, tk0, at, spt, dest, pf) => { let end = tk0; (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudGet(c.take); if (!A) return; const one = tbClipDur(c), rep = tbRepOfC(c);
-    for (let r = 0; r < rep; r++) { const s0 = c.at + r * one / spt, e = Math.min(s0 + one / spt, REG), dur = (e - s0) * spt; end = Math.max(end, s0 + one / spt); if (e <= tk0 || dur <= 0) continue;
-      const skip = Math.max(0, (tk0 - s0) * spt), s = a.createBufferSource(), g = a.createGain(); s.buffer = A.buf; s.connect(g); g.connect(dest);
+  const aud = (L, tk0, at, T, dest, pf) => { let end = tk0; const sk0 = Tempo.sec(T, tk0); (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudGet(c.take); if (!A) return; const one = tbClipDur(c), rep = tbRepOfC(c), cs = Tempo.sec(T, c.at);
+    for (let r = 0; r < rep; r++) { const S0 = cs + r * one, s0 = Tempo.tick(T, S0), e1 = Tempo.tick(T, S0 + one), e = Math.min(e1, REG), dur = Tempo.sec(T, e) - S0; end = Math.max(end, e1); if (e <= tk0 || dur <= 0) continue;      // (a clip is seconds long: where it ends in the song depends on the tempo under it)
+      const skip = Math.max(0, sk0 - S0), s = a.createBufferSource(), g = a.createGain(); s.buffer = A.buf; s.connect(g); g.connect(dest);
       const T0 = at(s0), t0 = at(Math.max(s0, tk0)), fi = Math.min(c.fi || 0, one / 2), fo = Math.min(c.fo || 0, one / 2), lvl = x => Math.min(1, fi ? x / fi : 1, fo ? (one - x) / fo : 1);
       g.gain.setValueAtTime(Math.max(0, lvl(skip)), t0); if (fi && skip < fi) g.gain.linearRampToValueAtTime(1, T0 + fi);      // fade in
       if (fo) { const f0 = Math.max(t0, T0 + one - fo); g.gain.setValueAtTime(Math.max(0, lvl(f0 - T0)), f0); g.gain.linearRampToValueAtTime(0, T0 + one); }      // fade out
-      if (pf && s.detune) pf(s.detune, Math.max(s0, tk0), (dur - skip) / spt); s.start(t0, c.off + skip, dur - skip); S.srcs.push(s); S.au = (S.au || 0) + 1; } }); return end; };
+      if (pf && s.detune) pf(s.detune, Math.max(s0, tk0), e - Math.max(s0, tk0)); s.start(t0, c.off + skip, dur - skip); S.srcs.push(s); S.au = (S.au || 0) + 1; } }); return end; };
   const click = (when, acc) => { const cs = a.createBufferSource(), g = a.createGain(); cs.buffer = clickBuf(acc ? 'acc' : 'beat'); g.gain.value = 0.25; cs.connect(g); g.connect(M); cs.start(when + (S.clk || 0)); S.srcs.push(cs); };      // (as late as the master is, so it's with the music)
   /* the guitar: rings until the next note on its string, a rest or a mute */
-  const gtr = (cols, k0, st, at, spt, dest, pf, L) => {
+  const gtr = (cols, k0, st, at, sp, dest, pf, L) => {      // sp(tick, ticks): how long that lasts (seconds), on the tempo map
     const tun = tunOf(L), snd = gsOf(L), onStr = [], lastF = [];
     cols.slice(0, k0).forEach(c => c.n.forEach(q => { if (q.t !== 'x') lastF[q.s] = q.f; }));
     const cut = (o, when) => { if (!o.stop || o.stop > when) { o.g.gain.setTargetAtTime(0, when, 0.012); try { o.src.stop(when + 0.08); } catch (e) {} } };
     cols.slice(k0).forEach((c, j) => {
       if (st[k0 + j] >= REG) return;      // past the end of the region being looped
-      const t = at(st[k0 + j], 1), dt = c.d * spt;      // (a column's notes together: humanized as one strum)
+      const t = at(st[k0 + j], 1), dt = sp(st[k0 + j], c.d);      // (a column's notes together: humanized as one strum)
       if (!c.n.length) onStr.forEach((o, s) => { if (o) { cut(o, t); onStr[s] = null; } });      // a rest stops everything
       c.n.forEach(q => {
         const m = tun[q.s] + q.f, harm = q.t === 'n' || q.t === 'a', src = harm ? a.createOscillator() : a.createBufferSource(), g = a.createGain(), bend = q.t === 'b';
@@ -139,7 +144,7 @@ function tbEngine(a, M, S){
           og.gain.setValueAtTime(0, t); og.gain.linearRampToValueAtTime(35, t + Math.min(0.25, dt * 0.4));
           o.connect(og); og.connect(src.detune); o.start(t); o.stop(t + dt + 1); S.srcs.push(o);
         }
-        if (q.len && q.t !== 'x') { const e = t + q.len * spt; if (!stopAt || e < stopAt) { g.gain.setTargetAtTime(0, e, 0.015); stopAt = e + 0.12; } }      // muted partway
+        if (q.len && q.t !== 'x') { const e = t + sp(st[k0 + j], q.len); if (!stopAt || e < stopAt) { g.gain.setTargetAtTime(0, e, 0.015); stopAt = e + 0.12; } }      // muted partway
         if (onStr[q.s]) cut(onStr[q.s], t);
         onStr[q.s] = {src, g, stop:stopAt};
         src.start(t); if (stopAt) src.stop(stopAt); S.srcs.push(src);
@@ -152,20 +157,20 @@ function tbEngine(a, M, S){
   /* one pass of the tab from tick tk0: every heard track scheduled; returns where it ends and how many tracks played */
   const pass = (T, A, tk0, at, spt, bt, opt) => {
     REG = opt.to != null ? opt.to : Infinity;
-    let endTick = tk0, lanes = 0; const played = [];
+    let endTick = tk0, lanes = 0; const played = [], sp = (tk, d) => Tempo.span(T, tk, d);      // (spt: the tempo where it starts; durations go by the tempo map)
     /* a track's pitch envelope, on a note's own pitch (cents), for as long as it sounds */
-    const pfOf = L => { const pts = L.env && L.env.pitch; if (!pts || !pts.length) return null; return (prm, tick, dur, base) => { try { const n = Math.max(2, Math.min(64, Math.ceil(dur / 6) + 1)), arr = new Float32Array(n); for (let i = 0; i < n; i++) arr[i] = (base || 0) + envAt(pts, tick + dur * i / (n - 1)); prm.setValueCurveAtTime(arr, at(tick), Math.max(0.01, dur * spt)); } catch (e) {} }; };
+    const pfOf = L => { const pts = L.env && L.env.pitch; if (!pts || !pts.length) return null; return (prm, tick, dur, base) => { try { const n = Math.max(2, Math.min(64, Math.ceil(dur / 6) + 1)), arr = new Float32Array(n); for (let i = 0; i < n; i++) arr[i] = (base || 0) + envAt(pts, tick + dur * i / (n - 1)); prm.setValueCurveAtTime(arr, at(tick), Math.max(0.01, sp(tick, dur))); } catch (e) {} }; };
     /* and for a plugin: pitch bend (taken as 2 semitones either way), every 16th */
     const bendOf = (L, t0, t1) => { const pts = L.env && L.env.pitch, out = []; if (!pts || !pts.length) return out; for (let tk = t0; tk <= t1; tk += 6) { const v = Math.max(0, Math.min(16383, Math.round(8192 + envAt(pts, tk) / 200 * 8191))); out.push({type:'wam-midi', time:at(tk), data:{bytes:[0xe0, v & 127, v >> 7]}}); } return out; };
     tbLanes(T).forEach(L => {
       if ((opt.stem ? L.mute : !tbHeard(T, L)) || (opt.only != null && L.id !== opt.only)) return;      // This track: only the one being written (a stem: soloing doesn't matter)
-      if (L.kind === 'audio') { if (!(L.clips || []).length) return; const e = aud(L, tk0, at, spt, out(L, T), pfOf(L)); if (e > tk0) { endTick = Math.max(endTick, e); lanes++; played.push(L); } return; }
+      if (L.kind === 'audio') { if (!(L.clips || []).length) return; const e = aud(L, tk0, at, T, out(L, T), pfOf(L)); if (e > tk0) { endTick = Math.max(endTick, e); lanes++; played.push(L); } return; }
       const atL = feelAt(L, at);      // its swing and humanize (groove.js)
       if (L.kind === 'keys') {      // keys: the built-in sound, or a plugin
         const o = L.at || 0, ns = (L.notes || []).filter(n => n[0] + o >= tk0 && n[0] + o < REG).map(n => n[0] + o + n[1] > REG ? [n[0], REG - o - n[0], n[2], n[3]] : n); if (!ns.length) return; endTick = Math.max(endTick, o + keysEnd(L)); lanes++; const dest = out(L, T);
         if (L.url) { const W = wamGet(L, a); if (!W) return; const nn = W.inst.audioNode; if (W.dest !== dest) { try { nn.disconnect(); } catch (x) {} nn.connect(dest); W.dest = dest; }
           try { nn.scheduleEvents(...bendOf(L, tk0, o + keysEnd(L)), ...ns.flatMap(n => [{type:'wam-midi', time:atL(n[0] + o, n[2]), data:{bytes:[0x90, n[2], feelVel(L, n)]}}, {type:'wam-midi', time:atL(n[0] + o + n[1]), data:{bytes:[0x80, n[2], 0]}}])); } catch (x) {} S.wam = (S.wam || 0) + ns.length; }
-        else { const pf = pfOf(L); ns.forEach(n => keysVoice(a, dest, L.snd === 'syn' ? synPatch(L) : L.snd || 'piano', n[2], atL(n[0] + o, n[2]), n[1] * spt, feelVel(L, n), S.srcs, pf ? (prm, b) => pf(prm, n[0] + o, n[1] + 2 * TQ, b) : null)); S.keys = (S.keys || 0) + ns.length; }
+        else { const pf = pfOf(L); ns.forEach(n => keysVoice(a, dest, L.snd === 'syn' ? synPatch(L) : L.snd || 'piano', n[2], atL(n[0] + o, n[2]), sp(n[0] + o, n[1]), feelVel(L, n), S.srcs, pf ? (prm, b) => pf(prm, n[0] + o, n[1] + 2 * TQ, b) : null)); S.keys = (S.keys || 0) + ns.length; }
         played.push(L); return;
       }
       if (L.kind === 'wam') {      // a plugin: its notes as MIDI, at their times
@@ -177,7 +182,7 @@ function tbEngine(a, M, S){
       }
       const st = tbStarts(L).map(x => x + (L.at || 0)), k = st.findIndex(x => x >= tk0); if (k < 0 || k >= L.cols.length) return;
       endTick = Math.max(endTick, st[L.cols.length]); if (L.cols.some(c => c.n.length)) lanes++; played.push(L);
-      if (L.kind === 'drums') drums(L.cols, k, st, atL, kitOf(L), out(L, T)); else gtr(L.cols, k, st, atL, spt, out(L, T), pfOf(L), L);
+      if (L.kind === 'drums') drums(L.cols, k, st, atL, kitOf(L), out(L, T)); else gtr(L.cols, k, st, atL, sp, out(L, T), pfOf(L), L);
     });
     if (lanes > 1 || (A && A.kind)) endTick = Math.ceil(endTick / bt) * bt;      // with drums, it loops on a bar line so the beat stays even
     if (opt.rec) endTick = endTick > tk0 ? endTick + bt : tk0 + 64 * bt;      // recording: a bar after the end to ring out (or, over nothing, 64 bars of click)
@@ -200,13 +205,13 @@ function tbStart(from, opt){
     const T = tbTab(), A = tbDoc(); if (!tbp.on || !T || !A) { tbStop(); return; }
     const aoff = A.track ? A.track.at || 0 : A.gat || 0,      /* where the clip being written starts */ k0 = Math.min(from, A.cols.length), RG = state.tabLoop ? tbRegOf(T) : null, tk0 = RG ? RG.a : opt.tick != null ? opt.tick : tbStarts(A)[k0] + aoff;      // looping a region: from its start
     if (!opt.rec && !tbHas(T, tk0)) { tbStop(); return; }
-    const spt = 60 / T.bpm / TQ, bt = T.beats * TQ;
+    const bt = tbBar(T), bq = tbBeatT(T), s0 = Tempo.sec(T, tk0), spt = Tempo.sptAt(T, tk0);
     let t = t0;
-    if (first && state.tabCount) { for (let k = 0; k < T.beats; k++) click(t + k * TQ * spt, !k); t += bt * spt; }
-    const base = t, at = tick => base + (tick - tk0) * spt;
+    if (first && state.tabCount) { const sb = Tempo.span(T, tk0, bq); for (let k = 0; k < T.beats; k++) click(t + k * sb, !k); t += T.beats * sb; }      // a bar of the meter's beats, at the tempo it starts at
+    const base = t, at = tick => base + Tempo.sec(T, tick) - s0;
     if (first) Object.assign(tbp, {base, tk0, spt}); tbp.passes.push({base, tk0});      // each pass: where it starts (a loop recording's takes; the playhead)
     const pr = E.pass(T, A, tk0, at, spt, bt, RG ? Object.assign({}, opt, {to:RG.b}) : opt), endTick = RG ? RG.b : pr.endTick, lanes = pr.lanes;
-    if (state.tabClick || (opt.rec && !lanes)) for (let x = Math.ceil(tk0 / TQ) * TQ; x < endTick; x += TQ) click(at(x), x % bt === 0);
+    if (state.tabClick || (opt.rec && !lanes)) for (let x = Math.ceil(tk0 / bq) * bq; x < endTick; x += bq) click(at(x), x % bt === 0);      // (6/8: every eighth)
     const sa = tbStarts(A).map(x => x + aoff); for (let k = k0; k < A.cols.length; k++) tbp.events.push({t:at(sa[k]), k});
     const end = at(endTick);
     tbp.srcs = tbp.srcs.slice(-1500); tbp.events = tbp.events.filter(e => e.t > a.currentTime - 1);
@@ -217,7 +222,7 @@ function tbStart(from, opt){
     if (!tbp.on) return;
     const now = a.currentTime - avLag(); let cur = null;
     for (const e of tbp.events) if (e.t <= now + 0.01) cur = e;
-    if (tbp.spt) { const P = tbp.passes.filter(p => p.base <= now).pop() || {base:tbp.base, tk0:tbp.tk0}, tk = P.tk0 + (now - P.base) / tbp.spt, on = now >= tbp.base,      /* (the pass playing: a loop goes back) */ ph = document.getElementById('tbaudph'), lp = document.getElementById('tlph'), sq = document.getElementById('seqgrid');      // the playheads: audio track, tracklist, steps
+    if (tbp.spt) { const tk = tbpTick(now), on = now >= tbp.base,      /* (the pass playing: a loop goes back) */ ph = document.getElementById('tbaudph'), lp = document.getElementById('tlph'), sq = document.getElementById('seqgrid');      // the playheads: audio track, tracklist, steps
       if (ph) { ph.hidden = !on; ph.style.left = (tk * 1.25) + 'px'; } if (lp) { lp.hidden = !on; lp.style.left = (tk * TL_PX) + 'px'; } if (sq) seqPaint(on ? tk : -1); keysPaint(on ? tk : -1);
         { const pe = document.getElementById('tbpos'); if (pe && on) pe.textContent = Sections.where(Math.max(0, Math.floor(tk))); } arrMeters(true); }      // where it is; how loud each track is
     const k = cur ? cur.k : -1, col = k >= 0 ? document.querySelector(`.tbc[data-c="${k}"]`) : null;

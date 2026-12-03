@@ -24,14 +24,14 @@ function clipSplit(){
   const cs = tbClipsOf(T, id), id2 = cs.reduce((m, x) => Math.max(m, x.id), 0) + 1, wasSteps = !!c.seq;
   tbEditTab(X => { const L = tbClipsOf(X, id), k = L.findIndex(x => x.id === c.id); if (k < 0) return; const [a, b] = splitNoteClip(kind, L[k], t, id2); L.splice(k, 1, a, b); });
   tbClipSel[T.id + ':' + id] = id2; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; kst.at = 0;
-  toast(`Split: the second part starts on bar ${Math.floor(((c.at || 0) + t) / (T.beats * TQ)) + 1}${wasSteps ? ' (both are tab now, not steps)' : ''}.`);
+  toast(`Split: the second part starts on bar ${Math.floor(((c.at || 0) + t) / (tbBar(T))) + 1}${wasSteps ? ' (both are tab now, not steps)' : ''}.`);
 }
 /* an audio clip in two, at the audio cursor; with others in its stack, all of them, so each part can have its own take */
 function audSplit(T, A){
-  const tr = A.track, c = tbClipOf(A, tba.clip), spt = 60 / T.bpm / TQ; if (!c) { toast('Pick a take first.'); return; }
+  const tr = A.track, c = tbClipOf(A, tba.clip), X = tbTab(); if (!c) { toast('Pick a take first.'); return; }
   if (tbRepOfC(c) > 1) { toast('Set it to play once (Repeat ×1) to split it.'); return; }
-  const d = tbClipDur(c), t = tba.at; if (!d || t <= c.at || t >= c.at + d / spt) { toast('Put the cursor inside the take, where it should be cut.'); return; }
-  const cut = (t - c.at) * spt, s2 = Date.now(), group = c.stack ? (tr.clips || []).filter(x => x.stack === c.stack && x.at === c.at) : [c];
+  const d = tbClipDur(c), t = tba.at; if (!d || t <= c.at || t >= Tempo.after(X, c.at, d)) { toast('Put the cursor inside the take, where it should be cut.'); return; }
+  const cut = Tempo.sec(X, t) - Tempo.sec(X, c.at), s2 = Date.now(), group = c.stack ? (tr.clips || []).filter(x => x.stack === c.stack && x.at === c.at) : [c];
   let first = null;
   tbEditTab(() => { group.forEach((x, i) => { const dx = tbClipDur(x) || d, two = Object.assign({}, x, {id:s2 + i, at:t, off:x.off + cut, len:dx - cut}); delete two.fi; x.len = cut; delete x.fo;
       if (x.stack) two.stack = s2 + 1000; tr.clips.push(two); if (x === c) first = two; }); });
@@ -42,7 +42,7 @@ function audSplit(T, A){
 function clipRepeat(dv){
   const T = tbTab(), A = tbDoc(); if (!T || !A) return;
   if (A.kind === 'audio') { const c = tbClipOf(A, tba.clip); if (!c) return; tbEditTab(() => { const r = Math.max(1, Math.min(64, tbRepOfC(c) + dv)); if (r > 1) c.rep = r; else delete c.rep; }); return; }
-  const tr = tbTrack(T), id = tr ? tr.id : 0, kind = tr ? tr.kind : 'gtr', c = tbClipCur(T, id), bt = T.beats * TQ; if (!c) return;
+  const tr = tbTrack(T), id = tr ? tr.id : 0, kind = tr ? tr.kind : 'gtr', c = tbClipCur(T, id), bt = tbBar(T); if (!c) return;
   tbEditTab(() => { const r = Math.max(1, Math.min(64, tbRepOfC(c) + dv)); if (r > 1) { c.rep = r; if (!(c.len > 0)) c.len = Math.max(1, Math.ceil(tbClipRaw(kind, c) / bt)) * bt; } else delete c.rep; });
 }
 /* ---- an audio clip's fades (seconds), and a copy of it right after it ---- */
@@ -51,9 +51,9 @@ function clipFade(which, dv){
   tbEditTab(() => { const v = Math.round(Math.max(0, Math.min(d / 2, (c[which] || 0) + dv)) * 100) / 100; if (v > 0) c[which] = v; else delete c[which]; });
 }
 function audCopy(){
-  const T = tbTab(), A = tbDoc(), c = A && A.kind === 'audio' && tbClipOf(A, tba.clip); if (!c) return; const spt = 60 / T.bpm / TQ, d = tbClipDur(c) || 0;
-  const at = Math.ceil((c.at + d * tbRepOfC(c) / spt) / TQ) * TQ, two = Object.assign({}, JSON.parse(JSON.stringify(c)), {id:Date.now(), at}); delete two.stack; delete two.alt;
-  tbEditTab(() => { A.track.clips.push(two); }); tba.clip = two.id; toast('Copied to bar ' + (Math.floor(at / (T.beats * TQ)) + 1));
+  const T = tbTab(), A = tbDoc(), c = A && A.kind === 'audio' && tbClipOf(A, tba.clip); if (!c) return; const d = tbClipDur(c) || 0;
+  const at = Math.ceil(Tempo.after(T, c.at, d * tbRepOfC(c)) / TQ) * TQ, two = Object.assign({}, JSON.parse(JSON.stringify(c)), {id:Date.now(), at}); delete two.stack; delete two.alt;
+  tbEditTab(() => { A.track.clips.push(two); }); tba.clip = two.id; toast('Copied to bar ' + (Math.floor(at / (tbBar(T))) + 1));
 }
 /* the audio clip's controls (split, copy, repeat, fades) */
 function audClipTools(T, c){
@@ -71,7 +71,7 @@ function noteClipTools(T, c){
 /* ---- trimming a clip by its edges, in the tracklist (a 16th at a time): an audio clip at either end, a note clip at its end ---- */
 function clipTrim(T, id, clipId, edge, dtk){
   const tr = id ? (T.tracks || []).find(x => x.id === id) : null, audio = tr && tr.kind === 'audio', list = id ? (tr || {}).clips || [] : T.gclips || [], c = list.find(x => x.id === clipId); if (!c || !dtk) return;
-  const spt = 60 / T.bpm / TQ, kind = tr ? tr.kind : 'gtr';
+  const spt = Tempo.sptAt(T, c.at), kind = tr ? tr.kind : 'gtr';      // (seconds a tick where it starts)
   tbEditTab(() => {
     if (audio) { const d = tbClipDur(c) || 0, A = tbAudC[c.take], max = A && A.buf ? A.buf.duration : 1e9;
       if (edge === 'r') c.len = Math.max(0.05, Math.min(max - c.off, d + dtk * spt));

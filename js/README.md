@@ -11,6 +11,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `tab.js` | Tabs and tracks: the model (reading saved tabs), tracks, clips, plugins, keys, drums, export, the tab editor |
 | `engine.js` | The sound engine: the transport, tbStart / tbStop, each lane's chain into the Master, envelope curves, reverb rooms |
 | `mixer.js` | The mixer (a lane's settings, the Mixer fold, live sliders) and the Effects fold: pedalboard, pedals, envelopes |
+| `tempo.js` | `Tempo`: the tempo map (changes and ramps): ticks to seconds and back for everything that plays; the Tempo row |
 | `arrange.js` | The arrangement: track headers (mute, solo, arm, volume, meters), the transport's Song / Track and position |
 | `neck.js` | Chord names, and drawing the screen: toolbar, neck, layers, chord finder, circle of fifths |
 | `voicings.js` | Chord positions and voicings, the Pinboard, the Looper |

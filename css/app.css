@@ -1248,3 +1248,14 @@ label.aimp{cursor:pointer}
 .secsw{width:12px; height:12px; border-radius:3px; background:var(--sc); flex:none}
 .secnames .chip{font-size:11px; padding:2px 8px}
 .tlist + .hint{display:block; margin-top:4px}
+/* the Tempo row: the tempo as a line over the bars, a dot at each change */
+.tltm{position:relative; height:30px; flex:none}
+.tltm svg{position:absolute; left:0; top:0; pointer-events:none}
+.tltm path{fill:none; stroke:var(--accent); stroke-width:2; stroke-linejoin:round}
+.tmstart{position:absolute; left:4px; top:1px; font-size:10px; color:var(--muted); font-variant-numeric:tabular-nums}
+.tmpt{position:absolute; top:7px; transform:translateX(-50%); padding:1px 5px; border:1px solid var(--accent); border-radius:9px; background:var(--surface); color:var(--ink); font-family:inherit; font-size:10px; font-weight:700; line-height:14px; font-variant-numeric:tabular-nums; cursor:pointer; z-index:2}
+.tmpt.sel{background:var(--accent); color:var(--surface)}
+.tmpt:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+.tltmrow .tlhead{justify-content:space-between}
+.tltmrow .tlhead .chip{font-size:11px; padding:2px 8px}
+.tmbar .tmbpm{min-width:72px; text-align:center; font-variant-numeric:tabular-nums}

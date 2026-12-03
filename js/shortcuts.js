@@ -77,7 +77,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if (e.repeat && !/^Arrow/.test(k)) return;
-  const bt = (T.beats || 4) * TQ, step = e.shiftKey ? bt : e.altKey ? TQ / 4 : TQ;
+  const bt = tbBar(T), step = e.shiftKey ? bt : e.altKey ? TQ / 4 : tbBeatT(T);
   switch (k) {
     case ' ': return go(() => kbAct('tbplay'));
     case 'ArrowLeft': return go(() => kbNudge(-step));

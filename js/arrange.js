@@ -28,7 +28,7 @@ function arrTransport(){
 function arrOnly(cls){
   return `<div class="seg ${cls}" aria-label="Play"><button type="button" data-act="tbonly" data-v="0" aria-pressed="${!state.playOne}" title="Every track">Song</button><button type="button" data-act="tbonly" data-v="1" aria-pressed="${!!state.playOne}" title="Only the track being written">Track</button></div>`;
 }
-const arrPos = tk => { const T = tbTab(); if (!T || tk == null) return '1.1'; const bt = T.beats * TQ; return `${Math.floor(tk / bt) + 1}.${Math.floor((tk % bt) / TQ) + 1}`; };
+const arrPos = tk => { const T = tbTab(); if (!T || tk == null) return '1.1'; const bt = tbBar(T), bq = tbBeatT(T); return `${Math.floor(tk / bt) + 1}.${Math.floor((tk % bt) / bq) + 1}`; };      // (6/8: the eighth it's on)
 /* the tick the cursor is at (in the tab, not just its clip) */
 function tbPosTick(){ const A = tbDoc(); if (!A) return 0; if (A.kind === 'audio') return tba.at || 0; if (A.kind === 'keys') return (A.track ? A.track.at || 0 : 0) + (kst.at || 0); const off = A.track ? A.track.at || 0 : A.gat || 0; return off + (tbStarts(A)[Math.min(tbc.c, A.cols.length)] || 0); }
 

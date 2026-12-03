@@ -26,7 +26,7 @@ const midiTrack = () => { const A = state.tab === 'tab' && tbDoc(); return A && 
 function midiTick(t){
   if (!tbp.on || !tbp.spt) return null; const P = tbp.passes.filter(p => p.base <= t).pop();
   if (!P) return t > tbp.base - 6 * tbp.spt ? tbp.tk0 : null;      // a hair early, in the count-in: on the first beat
-  return P.tk0 + (t - P.base) / tbp.spt;
+  return tbpTick(t);      // (on the tempo map)
 }
 function midiMsg(e){
   const d = e.data; if (!d || d.length < 2) return; const kind = d[0] & 0xf0, p = d[1], v = d.length > 2 ? d[2] : 0;

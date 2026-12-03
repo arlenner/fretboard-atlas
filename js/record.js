@@ -5,7 +5,7 @@
 
 /* ---- the region: bars to loop, or to punch a recording into. T.reg = {a, b}, ticks on bar lines ---- */
 const tbRegOf = T => T && T.reg && T.reg.b > T.reg.a ? T.reg : null;
-const regBars = (T, R) => `bars ${R.a / (T.beats * TQ) + 1}–${R.b / (T.beats * TQ)}`;
+const regBars = (T, R) => `bars ${R.a / (tbBar(T)) + 1}–${R.b / (tbBar(T))}`;
 /* in the transport: the region (if there is one), Punch, and clearing it */
 function regTransport(){
   const T = tbTab(), R = tbRegOf(T); if (!R) return '';
@@ -15,7 +15,7 @@ function regTransport(){
 const regBand = (T, cls) => { const R = tbRegOf(T); return R ? `<b class="${cls}" style="left:${(R.a * TL_PX).toFixed(1)}px;width:${((R.b - R.a) * TL_PX).toFixed(1)}px" aria-hidden="true"></b>` : ''; };
 /* drawn across the ruler: a bar at a time; a tap on the region takes it away, a tap elsewhere is a one-bar region */
 let regDrag = null;
-document.addEventListener('pointerdown', e => { const r = e.target.closest && e.target.closest('.tlbars'); if (!r || !tbTab()) return; const T = tbTab(), bt = T.beats * TQ, x = e.clientX - r.getBoundingClientRect().left, bar = Math.max(0, Math.floor(x / (bt * TL_PX)));
+document.addEventListener('pointerdown', e => { const r = e.target.closest && e.target.closest('.tlbars'); if (!r || !tbTab()) return; const T = tbTab(), bt = tbBar(T), x = e.clientX - r.getBoundingClientRect().left, bar = Math.max(0, Math.floor(x / (bt * TL_PX)));
   regDrag = {el:r, bt, from:bar, to:bar, moved:false}; try { r.setPointerCapture(e.pointerId); } catch (x2) {} e.preventDefault(); });
 document.addEventListener('pointermove', e => { const D = regDrag; if (!D) return; const bar = Math.max(0, Math.floor((e.clientX - D.el.getBoundingClientRect().left) / (D.bt * TL_PX))); if (bar !== D.to) { D.to = bar; D.moved = true;
   const lo = Math.min(D.from, D.to), hi = Math.max(D.from, D.to) + 1; let b = D.el.querySelector('.tlreg'); if (!b) { b = document.createElement('b'); b.className = 'tlreg'; D.el.appendChild(b); } b.style.left = (lo * D.bt * TL_PX) + 'px'; b.style.width = ((hi - lo) * D.bt * TL_PX) + 'px'; } });
@@ -28,12 +28,12 @@ document.addEventListener('pointerup', () => { const D = regDrag; regDrag = null
    others kept, to pick); punching: only the region's part. Earlier takes over the region join the stack. ---- */
 function recMeta(R){ const T = tbTab(), G = tbRegOf(T); R.reg = (state.tabLoop || state.tabPunch) && G ? Object.assign({}, G) : null; R.loopRec = !!(state.tabLoop && R.reg); R.punch = !!(state.tabPunch && R.reg && !R.loopRec); R.passes = tbp.passes; }
 function recClips(T, tr, R, meta, lat){
-  const spt = 60 / T.bpm / TQ, dur = (R.ms || 0) / 1000, song = meta.song || 'Take';
+  const dur = (R.ms || 0) / 1000, song = meta.song || 'Take', from = tk => Tempo.sec(T, tk);      // (seconds between ticks: on the tempo map)
   if (R.loopRec && R.passes && R.passes.length) {
-    const G = R.reg, len = (G.b - G.a) * spt, stack = Date.now();
-    const cs = R.passes.map((p, i) => ({id:stack + i, take:meta.id, at:G.a, off:Math.max(0, p.base - R.recA + lat + (G.a - p.tk0) * spt), len, name:`${song} · take ${i + 1}`, stack})).filter(c => c.off < dur - 0.25);
+    const G = R.reg, len = from(G.b) - from(G.a), stack = Date.now();
+    const cs = R.passes.map((p, i) => ({id:stack + i, take:meta.id, at:G.a, off:Math.max(0, p.base - R.recA + lat + from(G.a) - from(p.tk0)), len, name:`${song} · take ${i + 1}`, stack})).filter(c => c.off < dur - 0.25);
     stackJoin(tr, G, stack, cs); return cs; }
-  if (R.punch) { const G = R.reg, off = Math.max(0, R.base - R.recA + lat + (G.a - R.tk0) * spt), c = {id:Date.now(), take:meta.id, at:G.a, off, len:(G.b - G.a) * spt, name:song, stack:Date.now()}; stackJoin(tr, G, c.stack, [c]); return [c]; }
+  if (R.punch) { const G = R.reg, off = Math.max(0, R.base - R.recA + lat + from(G.a) - from(R.tk0)), c = {id:Date.now(), take:meta.id, at:G.a, off, len:from(G.b) - from(G.a), name:song, stack:Date.now()}; stackJoin(tr, G, c.stack, [c]); return [c]; }
   return [{id:Date.now(), take:meta.id, at:R.tk0 || 0, off:Math.max(0, (R.base || 0) - (R.recA || 0) + lat), name:song}];
 }
 /* the new takes play (the last one); whatever was over the region before stays, as other takes in the same stack */

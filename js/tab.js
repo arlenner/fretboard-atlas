@@ -15,6 +15,10 @@ const tbDec = d => { for (const [b] of TBASE) { if (d === b) return {b, m:''}; i
 const tbLenName = d => { const x = tbDec(d); return x ? TBASE.find(z => z[0] === x.b)[2].replace(' note', '').toLowerCase() + (x.m === 'dot' ? ', dotted' : x.m === 'tri' ? ' triplet' : '') : (d / TQ).toFixed(2).replace(/\.?0+$/, '') + ' beats'; };
 const tbDurOk = d => Number.isInteger(d) && !!tbDec(d);
 const tbMake = (b, m) => m === 'dot' ? b * 1.5 : m === 'tri' ? b * 2 / 3 : b;
+/* the meter: T.beats over T.unit (4, or 8: 6/8, 7/8...). A beat is a quarter (TQ ticks), or an eighth; a bar is beats of them */
+const tbBeatT = T => T && T.unit === 8 ? TQ / 2 : TQ;
+const tbBar = T => ((T && T.beats) || 4) * tbBeatT(T);
+const tbMeterHtml = T => `<span class="sp-tempo"><button type="button" class="ib" data-act="tbbeats" data-v="-1" aria-label="Fewer beats a bar"${T.beats <= 1 ? ' disabled' : ''}>−</button><b>${T.beats}/${T.unit || 4}</b><button type="button" class="ib" data-act="tbbeats" data-v="1" aria-label="More beats a bar"${T.beats >= 12 ? ' disabled' : ''}>+</button></span><div class="seg" aria-label="A beat is a"><button type="button" data-act="tbunit" data-v="4" aria-pressed="${T.unit !== 8}" title="Quarter-note beats: 3/4, 4/4, 5/4">/4</button><button type="button" data-act="tbunit" data-v="8" aria-pressed="${T.unit === 8}" title="Eighth-note beats: 6/8, 7/8, 12/8">/8</button></div>`;
 const tbFit = d => { let best = 6; for (const [b] of TBASE) for (const m of ['', 'dot', 'tri']) { const x = tbMake(b, m); if (x <= d && x > best) best = x; } return best; };
 /* ---- other tracks in a tab: drums (a bass will be next). A drum note is {s: the drum, f:0}, so the editor's columns,
    lengths, selection and undo work the same on them. DROWS: the drum sheet, top to bottom. ---- */
@@ -107,7 +111,7 @@ function tbClean(t){
   const ids = new Set(), tracks = (Array.isArray(t.tracks) ? t.tracks : []).filter(x => x && TB_KINDS[x.kind] && num(x.id, 1, 9e15, 0) && !ids.has(x.id) && ids.add(x.id)).slice(0, 31)
     .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}, x.kind !== 'audio' && feelClean(x.feel) ? {feel:feelClean(x.feel)} : {}, sendsClean(x.sends) ? {sends:sendsClean(x.sends)} : {}, num(x.grp, 1, 99, 0) ? {grp:x.grp} : {}));
   return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat})},
-    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 32)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, feelClean(t.gfeel) ? {gfeel:feelClean(t.gfeel)} : {}, sendsClean(t.gsends) ? {gsends:sendsClean(t.gsends)} : {}, retClean(t.ret) ? {ret:retClean(t.ret)} : {}, groupsClean(t.groups) ? {groups:groupsClean(t.groups)} : {}, secsClean(t.secs) ? {secs:secsClean(t.secs)} : {}, num(t.ggrp, 1, 99, 0) ? {ggrp:t.ggrp} : {}, tracks.length ? {tracks} : {},
+    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 32)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, feelClean(t.gfeel) ? {gfeel:feelClean(t.gfeel)} : {}, sendsClean(t.gsends) ? {gsends:sendsClean(t.gsends)} : {}, retClean(t.ret) ? {ret:retClean(t.ret)} : {}, groupsClean(t.groups) ? {groups:groupsClean(t.groups)} : {}, secsClean(t.secs) ? {secs:secsClean(t.secs)} : {}, t.unit === 8 ? {unit:8} : {}, tempoClean(t.tempo) ? {tempo:tempoClean(t.tempo)} : {}, num(t.ggrp, 1, 99, 0) ? {ggrp:t.ggrp} : {}, tracks.length ? {tracks} : {},
     t.mfx && typeof t.mfx === 'object' ? {mfx:fxClean(t.mfx) || {chain:[]}} : {}, envClean(t.menv) ? {menv:envClean(t.menv)} : {}, tbVolOk(t.mvol) ? {mvol:t.mvol} : {}));      // the master: kept even with nothing on it (or the limiter would come back)
 }
 let tabs = [];
@@ -134,7 +138,7 @@ function tbDoc(){
   const tv = c ? tbClipView(tr, c) : tr;
   // another guitar track works like the first (no kind); an audio track has clips, not columns
   const v = {kind:tr.kind === 'gtr' || tr.kind === 'wam' ? undefined : tr.kind, track:tv, get id(){ return T.id; }, get name(){ return T.name; }, set name(x){ T.name = x; }, get bpm(){ return T.bpm; }, set bpm(x){ T.bpm = x; },
-    get beats(){ return T.beats; }, set beats(x){ T.beats = x; }, get cols(){ return tr.kind === 'audio' ? [] : tv.cols; }, set cols(x){ if (tr.kind !== 'audio') tv.cols = x; }};
+    get beats(){ return T.beats; }, set beats(x){ T.beats = x; }, get unit(){ return T.unit; }, get tempo(){ return T.tempo; }, get cols(){ return tr.kind === 'audio' ? [] : tv.cols; }, set cols(x){ if (tr.kind !== 'audio') tv.cols = x; }};
   tbVw = {T, tr, c, v}; return v;
 }
 /* every track as a lane to play: the tab's own guitar (id 0) first. Mixer: vol 0-1.5, pan -1..1, mute, solo. */
@@ -171,7 +175,7 @@ function tbClipBody(kind, c){
 const tbClipLen = (kind, c) => tbClipBody(kind, c).dur;      // how long it plays, repeats and all
 function tbClipBar(T){
   const tr = tbTrack(T), id = tr ? tr.id : 0; if (tr && tr.kind === 'audio') return '';
-  const cs = tbClipsOf(T, id).slice().sort((x, y) => (x.at || 0) - (y.at || 0)), cur = tbClipCur(T, id), bt = T.beats * TQ, kind = tr ? tr.kind : 'gtr';
+  const cs = tbClipsOf(T, id).slice().sort((x, y) => (x.at || 0) - (y.at || 0)), cur = tbClipCur(T, id), bt = tbBar(T), kind = tr ? tr.kind : 'gtr';
   const name = c => c.name || 'Bar ' + (Math.floor((c.at || 0) / bt) + 1), bars = c => Math.max(1, Math.ceil(tbClipLen(kind, c) / bt));
   return `<div class="row tbtracks tbclips"><span class="info">Clips</span><div class="seg wrapseg" aria-label="Its clips">${cs.map(c => `<button type="button" data-act="tbnclip" data-v="${c.id}" aria-pressed="${c === cur}" title="${esc(name(c))}: ${bars(c)} bar${bars(c) > 1 ? 's' : ''}">${esc(name(c))}</button>`).join('')}</div>
     <button type="button" class="chip" data-act="tbnclipnew" title="A new, empty clip after the last one">＋ Clip</button><button type="button" class="chip" data-act="tbnclipdup" title="A copy of this clip, right after it">⧉ Copy</button>${cur ? noteClipTools(T, cur) : ""}${cs.length > 1 ? `<button type="button" class="ib" data-act="tbnclipdel" aria-label="${tbDelArm === 'cl' + (cur || {}).id ? 'Tap again to take this clip away' : 'Take this clip away'}">${tbDelArm === 'cl' + (cur || {}).id ? '✕?' : '✕'}</button>` : ''}</div>`;
@@ -179,7 +183,7 @@ function tbClipBar(T){
 /* the clip actions; true when they've drawn the screen themselves */
 function tbClipAct(act, v){
   const T = tbTab(); if (!T) return false; const tr = tbTrack(T), id = tr ? tr.id : 0; if (tr && tr.kind === 'audio') return false;
-  const kind = tr ? tr.kind : 'gtr', bt = T.beats * TQ, cs = tbClipsOf(T, id), cur = tbClipCur(T, id), next = () => cs.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+  const kind = tr ? tr.kind : 'gtr', bt = tbBar(T), cs = tbClipsOf(T, id), cur = tbClipCur(T, id), next = () => cs.reduce((m, c) => Math.max(m, c.id), 0) + 1;
   const go = c => { tbClipSel[T.id + ':' + id] = c.id; tbVw = null; tbc = {c:0, s:kind === 'drums' ? 1 : 5}; tbSel = null; kst.at = 0; kst.sel = -1; };
   if (act === 'tbnclip') { const c = cs.find(x => x.id === +v); if (c) go(c); return false; }
   if (act === 'tbnclipnew') { const end = cs.reduce((m, c) => Math.max(m, (c.at || 0) + Math.max(bt, tbClipLen(kind, c))), 0),      /* an empty clip takes a bar */ at = Math.ceil(end / bt) * bt, c = tbMkClip(kind, next(), at);
@@ -211,8 +215,9 @@ const TB_BEATS = {
 };
 function tbBeat(k){
   const T = tbDoc(), P = TB_BEATS[k]; if (!T || !P) return;
-  const per = TQ / P[1], cols = [];
-  for (let b = 0; b < T.beats; b++) for (let j = 0; j < per; j++) cols.push({d:P[1], n:P[2](b, j).map(s => ({s, f:0}))});
+  const per = TQ / P[1], cols = [], bar = tbBar(T); let x = 0;      // a quarter at a time, to the bar's end (7/8: three and a half)
+  for (let b = 0; x < bar; b++) for (let j = 0; j < per && x < bar; j++, x += P[1]) cols.push({d:Math.min(P[1], bar - x), n:P[2](b, j).map(s => ({s, f:0}))});
+  if (cols.some(c => !tbDurOk(c.d))) cols.splice(cols.findIndex(c => !tbDurOk(c.d)), 1, ...tbRests(bar - cols.filter(c => tbDurOk(c.d)).reduce((s, c) => s + c.d, 0), true).map(d => ({d, n:[]})));
   tbInsert(cols, 'a bar of ' + P[0].toLowerCase());
 }
 /* ---- drum sounds, made on the spot: a falling sine for the kick and toms, noise for the snare, and a cluster of
@@ -310,7 +315,7 @@ function tbFillCfg(){
   if (!TB_FILLS[x.k]) x.k = d.k; if (!TB_RATES.some(r => r[0] === x.r)) x.r = d.r; if (![12, 24, 48, 0].includes(x.len)) x.len = d.len;
   x.cres = x.cres !== false; x.crash = x.crash !== false; return (state.tbFill = x);
 }
-const tbFillLen = (T, F) => F.len || T.beats * TQ;      // 0: a bar
+const tbFillLen = (T, F) => F.len || tbBar(T);      // 0: a bar
 const tbFillLens = () => [[12, '½ beat'], [24, '1 beat'], [48, '2 beats'], [0, '1 bar']];
 function tbFillNotes(k, n, r, cres){
   const dyn = p => cres ? (p < 0.3 ? 'g' : p >= 0.75 ? 'a' : '') : '', N = (s, t) => Object.assign({s, f:0}, t ? {t} : {}), tri = r === 8 || r === 4;
@@ -569,6 +574,8 @@ function retClean(R){
   if (Object.keys(rr).length) o.r = rr; if (Object.keys(dd).length) o.d = dd; return Object.keys(o).length ? o : null;
 }
 /* track groups (groups.js), cleaned here: saved tabs are read before that file loads */
+/* tempo changes (tempo.js): on ticks after the start, 30 to 300 bpm, one at a tick; r: a ramp into it */
+function tempoClean(ps){ if (!Array.isArray(ps)) return null; const seen = new Set(), out = ps.filter(p => p && num(p.at, 1, 1e7, 0) && num(p.bpm, 30, 300, 0) && !seen.has(p.at) && seen.add(p.at)).sort((x, y) => x.at - y.at).slice(0, 200).map(p => Object.assign({at:p.at, bpm:p.bpm}, p.r ? {r:1} : {})); return out.length ? out : null; }
 /* song sections (sections.js): named stretches on bar lines, in order, none on top of another */
 function secsClean(ss){ if (!Array.isArray(ss)) return null; const ids = new Set(); let end = -1; const out = ss.filter(s => s && typeof s.name === 'string' && s.name.trim() && num(s.a, 0, 1e7, -1) >= 0 && num(s.b, 1, 1e7, 0) > s.a && num(s.id, 1, 9e15, 0) && !ids.has(s.id) && ids.add(s.id)).sort((x, y) => x.a - y.a)
   .filter(s => s.a >= end && (end = s.b, true)).slice(0, 64).map(s => ({id:s.id, a:s.a, b:s.b, name:s.name.trim().slice(0, 24)})); return out.length ? out : null; }
@@ -587,14 +594,14 @@ function tbClipFromTake(R, meta, blob){
 const tbClipOf = (T, id) => { const tr = T && T.track; return tr && (tr.clips || []).find(c => c.id === id) || null; };
 /* the audio track: a ruler of bars, the clips (with their waveforms), the cursor; then what to do with them */
 function tbAudioHtml(T){
-  const TT = tbTab(), tr = T.track, bt = TT.beats * TQ, PX = 1.25, spt = 60 / TT.bpm / TQ;      // 30 px a beat
+  const TT = tbTab(), tr = T.track, bt = tbBar(TT), bq = tbBeatT(TT), PX = 1.25;      // 30 px a quarter
   let end = 4 * bt;
-  tbLanes(TT).forEach(L => { if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); end = Math.max(end, c.at + (d || 4) / spt); }); else end = Math.max(end, tbStarts(L)[L.cols.length]); });
+  tbLanes(TT).forEach(L => { if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); end = Math.max(end, Tempo.after(TT, c.at, d || 4)); }); else end = Math.max(end, tbStarts(L)[L.cols.length]); });
   end = Math.max(end, tba.at + bt); const bars = Math.ceil(end / bt) + 1, W = bars * bt * PX;
-  let beats = ''; for (let x = 0; x < bars * bt; x += TQ) beats += `<i data-act="tbaudat" data-v="${x}" class="${x % bt ? '' : 'bar'}" style="left:${x * PX}px;width:${TQ * PX}px" title="Bar ${Math.floor(x / bt) + 1}, beat ${(x % bt) / TQ + 1}"></i>`;
+  let beats = ''; for (let x = 0; x < bars * bt; x += bq) beats += `<i data-act="tbaudat" data-v="${x}" class="${x % bt ? '' : 'bar'}" style="left:${x * PX}px;width:${bq * PX}px" title="Bar ${Math.floor(x / bt) + 1}, beat ${(x % bt) / bq + 1}"></i>`;
   let ruler = ''; for (let b = 0; b < bars; b++) ruler += `<span style="left:${b * bt * PX + 3}px">${b + 1}</span>`;
   const clips = (tr.clips || []).filter(c => !c.alt).map(c => {      // (a take that isn't the one playing: picked from Takes here)
-    const A = tbAudC[c.take], d = tbClipDur(c) && tbClipDur(c) * tbRepOfC(c), w = Math.max(18, (d || 4 * 60 / TT.bpm) / spt * PX); let wave = '';
+    const A = tbAudC[c.take], d = tbClipDur(c) && tbClipDur(c) * tbRepOfC(c), w = Math.max(18, (Tempo.after(TT, c.at, d || 4 * 60 / TT.bpm) - c.at) * PX); let wave = '';
     if (A && A.peaks) { const N = A.peaks.length, i0 = c.off / A.buf.duration * N, i1 = (c.off + d) / A.buf.duration * N, cols = Math.max(2, Math.floor(w / 2)); let p = '';
       for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor(i0 + (i1 - i0) * x / cols))] * 15; p += `M${x * 2} ${16 - v}V${16 + v}`; }
       wave = `<svg viewBox="0 0 ${cols * 2} 32" preserveAspectRatio="none" aria-hidden="true"><path d="${p}"/></svg>`; }
@@ -622,7 +629,7 @@ function tbAudioHtml(T){
 }
 function tbAudioPage(T, TT, list){
   return `<div class="tbx">${tbTracksHtml(TT)}${tbAudioHtml(T)}${latHtml()}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
-    ${fold('tbset', 'Tab settings', `${esc(TT.name)} · ${TT.beats}/4${state.tabClick ? ' · click' : ''}${state.tabCount ? ' · count-in' : ''}`, `<div class="row"><button type="button" class="chip${state.tabClick ? ' sel' : ''}" data-act="tbclick" aria-pressed="${!!state.tabClick}" title="A click on every beat">Click</button>
+    ${fold('tbset', 'Tab settings', `${esc(TT.name)} · ${TT.beats}/${TT.unit || 4}${state.tabClick ? ' · click' : ''}${state.tabCount ? ' · count-in' : ''}`, `<div class="row"><button type="button" class="chip${state.tabClick ? ' sel' : ''}" data-act="tbclick" aria-pressed="${!!state.tabClick}" title="A click on every beat">Click</button>
         <button type="button" class="chip${state.tabCount ? ' sel' : ''}" data-act="tbcount" aria-pressed="${!!state.tabCount}" title="One bar of clicks first">Count in</button>
         <button type="button" class="chip tog${state.tabFromCur ? ' sel' : ''}" data-act="tbfromcur" aria-pressed="${!!state.tabFromCur}" title="Play starts where the cursor is, not at the beginning">Play from the cursor</button></div>`)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
@@ -644,8 +651,8 @@ async function tbSave(blob, name){
 }
 /* how long the tab is, in ticks: every heard track's end, on a bar line */
 function tbLength(T){
-  const bt = T.beats * TQ, spt = 60 / T.bpm / TQ; let end = 0;
-  tbLanes(T).forEach(L => { if (!tbHeard(T, L)) return; if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); if (d) end = Math.max(end, c.at + d / spt); }); else end = Math.max(end, tbEndOf(T, L)); });
+  const bt = tbBar(T); let end = 0;
+  tbLanes(T).forEach(L => { if (!tbHeard(T, L)) return; if (L.kind === 'audio') (L.clips || []).forEach(c => { const d = tbClipDur(c) * tbRepOfC(c); if (d) end = Math.max(end, Tempo.after(T, c.at, d)); }); else end = Math.max(end, tbEndOf(T, L)); });
   return Math.ceil(end / bt) * bt;
 }
 let tbWavBusy = false, tbWavErr = '';
@@ -668,13 +675,13 @@ async function tbBounce(T, o){
   // everything it needs, loaded first: built-in kits and audio takes
   await Promise.all(tbLanes(T).map(L => L.kind === 'drums' && kitBase(kitOf(L)) ? kitBuiltLoad(kitBase(kitOf(L))) : null).filter(Boolean));
   for (const L of tbLanes(T)) if (L.kind === 'audio') for (const c of L.clips || []) await tbAudLoad(c.take);
-  const spt = 60 / T.bpm / TQ, bt = T.beats * TQ, len = tbLength(T), sr = 44100, tail = 2.5, secs = len * spt + tail;
+  const bt = tbBar(T), len = tbLength(T), sr = 44100, tail = 2.5, secs = Tempo.sec(T, len) + tail;
   if (secs > 600) { toast('That’s longer than 10 minutes: too long to make a WAV here.'); return null; }
   const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new C(2, Math.ceil(sr * secs), sr);
   await dspLoad(off);      // the master's limiter, on the audio thread
   const M = off.createGain(); M.connect(off.destination);      // (the master channel does the rest)
   const S = {srcs:[], mix:{}, dr:0, au:0, dry:!!o.stem}, E = tbEngine(off, M, S), base = 0.05; drOpen = null;
-  E.pass(T, null, 0, tick => base + tick * spt, spt, bt, o.only != null ? {only:o.only, stem:!!o.stem} : {});
+  E.pass(T, null, 0, tick => base + Tempo.sec(T, tick), Tempo.sptAt(T, 0), bt, o.only != null ? {only:o.only, stem:!!o.stem} : {});
   return off.startRendering();
 }
 /* 16-bit stereo PCM */
@@ -692,7 +699,10 @@ function midiBytes(T){
   const PPQ = 480, K = PPQ / TQ, vlq = v => { const b = [v & 0x7f]; while ((v >>= 7)) b.unshift((v & 0x7f) | 0x80); return b; };
   const track = evs => { evs.sort((x, y) => x.t - y.t || x.o - y.o); let last = 0; const b = []; evs.forEach(e => { b.push(...vlq(Math.max(0, Math.round(e.t - last))), ...e.d); last = Math.round(e.t); }); b.push(0, 0xff, 0x2f, 0); return [0x4d, 0x54, 0x72, 0x6b, (b.length >>> 24) & 255, (b.length >>> 16) & 255, (b.length >>> 8) & 255, b.length & 255, ...b]; };
   const text = (type, s) => { const by = [...new TextEncoder().encode(s)].slice(0, 120); return [0xff, type, ...vlq(by.length), ...by]; };
-  const us = Math.round(60e6 / T.bpm), tracks = [track([{t:0, o:0, d:text(3, T.name)}, {t:0, o:1, d:[0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255]}, {t:0, o:2, d:[0xff, 0x58, 4, T.beats, 2, 24, 8]}].concat((T.secs || []).map(s => ({t:s.a * K, o:3, d:text(6, Sections.label(T, s))}))))];      // song sections: markers
+  const tempoAt = (t, bpm) => { const us = Math.round(60e6 / bpm); return {t:t * K, o:1, d:[0xff, 0x51, 3, (us >> 16) & 255, (us >> 8) & 255, us & 255]}; };
+  const tmp = [tempoAt(0, T.bpm)]; let tb = T.bpm, tx = 0;      // tempo changes; a ramp as a step every 16th
+  (T.tempo || []).forEach(p => { if (p.r) for (let x = tx + 6; x < p.at; x += 6) tmp.push(tempoAt(x, Tempo.bpmAt(T, x))); tmp.push(tempoAt(p.at, p.bpm)); tb = p.bpm; tx = p.at; });
+  const tracks = [track([{t:0, o:0, d:text(3, T.name)}, ...tmp, {t:0, o:2, d:[0xff, 0x58, 4, T.beats, T.unit === 8 ? 3 : 2, T.unit === 8 ? 12 : 24, 8]}].concat((T.secs || []).map(s => ({t:s.a * K, o:3, d:text(6, Sections.label(T, s))}))))];      // song sections: markers
   let ch = 0;
   tbLanes(T).forEach(L => {
     if (L.kind === 'keys') { const ns = L.notes || []; if (!ns.length) return; if (ch % 16 === 9) ch++; const c0 = ch % 16; ch++; const o = L.at || 0, evs = [{t:0, o:0, d:text(3, L.name)}, {t:0, o:1, d:[0xc0 | c0, (L.snd === 'syn' ? ({Bass:38, Lead:81, Pad:89, Keys:11, Pluck:46, Brass:62, Chip:80})[(SYN_BY[(L.syn || {}).p] || SYN[0]).cat] : ({ep:4, organ:16, synth:81, pad:89})[L.snd]) || 0]}, {t:0, o:1, d:[0xb0 | c0, 7, Math.round(Math.min(1, L.vol) * 100)]}, {t:0, o:1, d:[0xb0 | c0, 10, Math.round(64 + L.pan * 63)]}];
@@ -941,28 +951,30 @@ function seqClean(x){
   const h = (Array.isArray(x.h) ? x.h : []).filter(e => Array.isArray(e) && num(e[0], 0, 8, -1) >= 0 && num(e[1], 0, 4 * 12 * 4 - 1, -1) >= 0 && !seen.has(e[0] + ':' + e[1]) && seen.add(e[0] + ':' + e[1])).map(e => e[2] === 'a' || e[2] === 'g' ? [e[0], e[1], e[2]] : [e[0], e[1]]);
   return {res:x.res, bars, rep, h};
 }
-const seqSteps = (sq, T) => sq.bars * T.beats * sq.res;
+/* steps in a bar: the bar in steps (in 7/8, 8th triplets don't fit evenly: what's left of the bar is a rest) */
+const seqBarSteps = (T, res) => Math.floor(tbBar(T) * res / TQ + 1e-9);
+const seqSteps = (sq, T) => sq.bars * seqBarSteps(T, sq.res);
 /* the pattern, as the track's columns: a column a step, repeated */
 function seqApply(tr, T){
-  const sq = tr.seq; if (!sq) return; const per = seqSteps(sq, T), d = TQ / sq.res, by = {};
+  const sq = tr.seq; if (!sq) return; const pb = seqBarSteps(T, sq.res), per = sq.bars * pb, d = TQ / sq.res, rest = tbBar(T) - pb * d, by = {};
   sq.h.forEach(([s, i, k]) => { if (i < per) (by[i] = by[i] || []).push(Object.assign({s, f:0}, k ? {t:k} : {})); });
-  const rep = Math.max(1, Math.min(sq.rep, Math.floor(TMAX / per))), cols = [];
-  for (let r = 0; r < rep; r++) for (let i = 0; i < per; i++) cols.push({d, n:(by[i] || []).map(q => Object.assign({}, q))});
+  const rep = Math.max(1, Math.min(sq.rep, Math.floor(TMAX / (per + sq.bars)))), cols = [];
+  for (let r = 0; r < rep; r++) for (let i = 0; i < per; i++) { cols.push({d, n:(by[i] || []).map(q => Object.assign({}, q))}); if (rest > 0 && i % pb === pb - 1) tbRests(rest, true).forEach(x => cols.push({d:x, n:[]})); }
   tr.cols = cols;
 }
 /* from Tab to Steps: the first bars of the track, rounded to the grid */
 function seqFrom(tr, T, res){
-  const d = TQ / res, bars = 1, per = bars * T.beats * res, st = tbStarts(tr), h = [], seen = new Set(); let off = 0;
+  const d = TQ / res, bars = 1, per = bars * seqBarSteps(T, res), st = tbStarts(tr), h = [], seen = new Set(); let off = 0;
   tr.cols.forEach((c, k) => { const i = Math.round(st[k] / d); if (Math.abs(i * d - st[k]) > 0.01) off++; if (i >= per) return; c.n.forEach(q => { const key = q.s + ':' + i; if (seen.has(key)) return; seen.add(key); h.push(q.t === 'a' || q.t === 'g' ? [q.s, i, q.t] : [q.s, i]); }); });
-  const total = st[tr.cols.length] || 0, rep = Math.max(1, Math.ceil(total / (per * d)));
+  const total = st[tr.cols.length] || 0, rep = Math.max(1, Math.ceil(total / tbBar(T)));
   return {seq:{res, bars, rep:Math.min(64, rep), h}, off};
 }
 function tbSeqHtml(T){
-  const tr = T.track, sq = tr.seq, TT = tbTab(), per = seqSteps(sq, TT), beat = sq.res, bar = TT.beats * sq.res, has = {};
+  const tr = T.track, sq = tr.seq, TT = tbTab(), per = seqSteps(sq, TT), bar = seqBarSteps(TT, sq.res), bs = tbBeatT(TT) * sq.res / TQ, beat = Number.isInteger(bs) ? bs : bar, has = {};      // (a beat's steps: in 7/8 triplets, only the bars are marked)
   sq.h.forEach(([s, i, k]) => { has[s + ':' + i] = k || 'n'; });
-  const head = Array.from({length:per}, (_, i) => `<i class="${i % bar ? i % beat ? '' : 'bt' : 'br'}">${i % beat ? '' : (Math.floor(i / beat) % TT.beats) + 1}</i>`).join('');
+  const head = Array.from({length:per}, (_, i) => `<i class="${i % bar ? (i % bar) % beat ? '' : 'bt' : 'br'}">${(i % bar) % beat ? '' : Math.floor((i % bar) / beat) + 1}</i>`).join('');
   const rows = DROWS.map(s => `<div class="seqrow"><b title="${DK[s].name}">${DK[s].sh}</b>${Array.from({length:per}, (_, i) => { const k = has[s + ':' + i];
-    return `<button type="button" class="seqc${k ? ' on k-' + k : ''}${i % bar ? i % beat ? '' : ' bt' : ' br'}" data-act="tbseq" data-s="${s}" data-i="${i}" aria-label="${DK[s].name}, step ${i + 1}${k ? (k === 'a' ? ', accent' : k === 'g' ? ', ghost' : ', on') : ''}" aria-pressed="${!!k}"></button>`; }).join('')}</div>`).join('');
+    return `<button type="button" class="seqc${k ? ' on k-' + k : ''}${i % bar ? (i % bar) % beat ? '' : ' bt' : ' br'}" data-act="tbseq" data-s="${s}" data-i="${i}" aria-label="${DK[s].name}, step ${i + 1}${k ? (k === 'a' ? ', accent' : k === 'g' ? ', ghost' : ', on') : ''}" aria-pressed="${!!k}"></button>`; }).join('')}</div>`).join('');
   return `<div class="seqwrap" id="seqgrid"><div class="seqgrid" style="--n:${per}"><div class="seqrow seqhead"><b></b>${head}</div>${rows}</div></div>
     <div class="tbtools"><div class="row nw"><div class="seg" aria-label="A tap puts in">${[['', 'Hit'], ['a', 'Accent'], ['g', 'Ghost']].map(([v, t]) => `<button type="button" data-act="tbseqhit" data-v="${v}" aria-pressed="${seqHit === v}">${t}</button>`).join('')}</div>
       <button type="button" class="ib" data-act="tbundo" aria-label="Undo"${tbUndo.length ? '' : ' disabled'}>↶</button><button type="button" class="ib" data-act="tbredo" aria-label="Redo"${tbRedo.length ? '' : ' disabled'}>↷</button>
@@ -987,7 +999,7 @@ let TL_PX = 0.6 * (state.tlZoom || 1);      // pixels a tick: 14.4 a beat (zoome
 const tbOff = (T, L) => L.id ? ((T.tracks || []).find(x => x.id === L.id) || {}).at || 0 : T.gat || 0;
 function tbOrder(T, lanes){ const o = Array.isArray(T.order) ? T.order : []; if (!o.length) return lanes; const ix = id => { const i = o.indexOf(id); return i < 0 ? 1e6 + id : i; }; return lanes.slice().sort((a, b) => a.id === 0 ? -1 : b.id === 0 ? 1 : ix(a.id) - ix(b.id)); }
 function tbLaneEnd(T, L){
-  const spt = 60 / T.bpm / TQ; if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c) * tbRepOfC(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
+  if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c) * tbRepOfC(c); return Math.max(e, Tempo.after(T, c.at, d || 4 * 60 / T.bpm)); }, 0);
   return tbEndOf(T, L);
 }
 /* a lane's clips, each as it plays: from its start, and stopping where the next one starts */
@@ -1003,7 +1015,7 @@ function tbClipSegs(kind, clips){
 const tlGrips = (x, w, H, both) => `<rect class="mgrip" data-edge="r" x="${(x + w - 8).toFixed(1)}" y="2" width="16" height="${H - 4}" rx="4"/>${both ? `<rect class="mgrip" data-edge="l" x="${(x - 8).toFixed(1)}" y="2" width="16" height="${H - 4}" rx="4"/>` : ''}`;
 function tbMini(T, L, W, H){
   const X = t => (t * TL_PX).toFixed(1), sel = (tbTrack(T) || {id:0}).id === L.id ? (L.kind === 'audio' ? tba.clip : (tbClipCur(T, L.id) || {}).id) : null; let s = '';
-  if (L.kind === 'audio') (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudC[c.take], d = (tbClipDur(c) || 4 * 60 / T.bpm) * tbRepOfC(c), w = d / (60 / T.bpm / TQ) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
+  if (L.kind === 'audio') (L.clips || []).forEach(c => { if (c.alt) return; const A = tbAudC[c.take], d = (tbClipDur(c) || 4 * 60 / T.bpm) * tbRepOfC(c), w = (Tempo.after(T, c.at, d) - c.at) * TL_PX; let g = `<rect x="${X(c.at)}" y="3" width="${w.toFixed(1)}" height="${H - 6}" rx="3" class="mclip${c.id === sel ? ' sel' : ''}"/>`;
     if (A && A.peaks) { let p = ''; const N = A.peaks.length, cols = Math.max(2, Math.floor(w / 3)); for (let x = 0; x < cols; x++) { const v = A.peaks[Math.min(N - 1, Math.floor((c.off / A.buf.duration + d / A.buf.duration * x / cols) * N))] * (H / 2 - 5); p += `M${(c.at * TL_PX + x * 3).toFixed(1)} ${H / 2 - v}V${H / 2 + v}`; } g += `<path d="${p}" class="mwave"/>`; }
     else if (!A) tbAudLoad(c.take);
     s += `<g data-tlclip="${c.id}"${c.id === sel ? ' class="sel"' : ''}>${g}${c.id === sel ? tlGrips(c.at * TL_PX, w, H, true) : ''}</g>`; });
@@ -1024,14 +1036,14 @@ function tbMstRow(T, W){
     <div class="tlbody tlmstb" style="width:${W}px"><span class="mstloud${loud.pk > 0.989 ? ' hot' : ''}" id="mstloud" role="status">${esc(loudText())}</span></div></div>`;
 }
 function tbListHtml(T){
-  const lanes = tbOrder(T, tbLanes(T)), bt = T.beats * TQ, cur = (tbTrack(T) || {id:0}).id;
+  const lanes = tbOrder(T, tbLanes(T)), bt = tbBar(T), cur = (tbTrack(T) || {id:0}).id;
   const end = Math.max(8 * bt, ...lanes.map(L => tbLaneEnd(T, L))), bars = Math.ceil(end / bt) + 2, W = Math.round(bars * bt * TL_PX), H = 40;
   let ruler = ''; for (let b = 0; b < bars; b++) ruler += `<span style="left:${(b * bt * TL_PX).toFixed(1)}px">${b + 1}</span>`;
   const row = L => `<div class="tlane${L.id === cur ? ' cur' : ''}${L.mute ? ' muted' : ''}" data-tl="${L.id}">
       <div class="tlhead"><span class="tlgrip" data-tlgrip="${L.id}" aria-label="Drag to move ${esc(L.name)} up or down" title="Drag up or down">≡</span><button type="button" class="tlname" data-act="tbtlopen" data-v="${L.id}" title="Open ${esc(L.name)}">${esc(L.name)}<small>${L.kind === 'drums' ? ((L.clips || []).some(c => c.seq) ? 'steps' : 'drums') : L.kind === 'audio' ? 'audio' : L.kind === 'wam' ? esc(L.plug || 'instrument') : L.kind === 'keys' ? (L.url ? esc(L.plug || 'plugin') : 'keys') : 'guitar'}</small></button>
         ${arrHead(T, L)}</div>
       <div class="tlbody" data-tlbody="${L.id}" style="width:${W}px">${regBand(T, "tlregl")}${Sections.lines(T)}${tbMini(T, L, W, H)}</div></div>`;
-  return `<div class="tlist" id="tlist"><div class="tlscroll" id="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead tlzoom"><span class="info">Zoom</span><button type="button" class="ib" data-act="tbtlzoom" data-v="-1" aria-label="Zoom out">−</button><button type="button" class="ib" data-act="tbtlzoom" data-v="1" aria-label="Zoom in">+</button></div><div class="tlbars" style="width:${W}px" title="Drag across the bars to mark a region (loop it with ↻, or punch into it); tap it to take it away">${ruler}${regBand(T, "tlreg")}<b class="tlph" id="tlph" hidden></b></div></div>${Sections.row(T, W)}${lanes.map(row).join('')}${tbMstRow(T, W)}</div></div></div>${Sections.bar(T)}
+  return `<div class="tlist" id="tlist"><div class="tlscroll" id="tlscroll"><div class="tlinner" style="--w:${W}px"><div class="tlruler"><div class="tlhead tlzoom"><span class="info">Zoom</span><button type="button" class="ib" data-act="tbtlzoom" data-v="-1" aria-label="Zoom out">−</button><button type="button" class="ib" data-act="tbtlzoom" data-v="1" aria-label="Zoom in">+</button></div><div class="tlbars" style="width:${W}px" title="Drag across the bars to mark a region (loop it with ↻, or punch into it); tap it to take it away">${ruler}${regBand(T, "tlreg")}<b class="tlph" id="tlph" hidden></b></div></div>${Sections.row(T, W)}${Tempo.row(T, W)}${lanes.map(row).join('')}${tbMstRow(T, W)}</div></div></div>${Sections.bar(T)}${Tempo.bar(T)}
     <span class="hint tip">Drag a track’s strip sideways to move it in time, a bar at a time; drag its ≡ to put it higher or lower. Tap a name to pick that track, double tap a strip (or hold it) to open it.</span>`;
 }
 /* dragging in the tracklist: a clip along (a bar at a time), the strip between clips moves the whole track, ≡ up or
@@ -1053,7 +1065,7 @@ document.addEventListener('pointermove', e => {
   if (!tlDrag) return; const d = tlDrag, dx = e.clientX - d.x0, dy = e.clientY - d.y0;
   if (!d.moved && Math.hypot(dx, dy) < 8) return; if (!d.moved) { d.moved = true; clearTimeout(d.hold); }
   if (d.kind === 'h' && d.edge) { d.dtk = Math.round(dx / TL_PX / 6) * 6; const r = d.cg.querySelector('.mbox, .mclip'); if (r) { if (d.w0 == null) { d.w0 = +r.getAttribute('width'); d.x0r = +r.getAttribute('x'); } const px = d.dtk * TL_PX; if (d.edge === 'r') r.setAttribute('width', Math.max(4, d.w0 + px)); else { r.setAttribute('x', d.x0r + px); r.setAttribute('width', Math.max(4, d.w0 - px)); } } return; }      // trimming: the box follows
-  if (d.kind === 'h') { const T = tbTab(), bt = T.beats * TQ, bars = Math.round(dx / (bt * TL_PX)), cs = tbClipList(T, d.id), mine = d.clip != null ? cs.filter(c => c.id === d.clip) : cs, off = mine.length ? Math.min(...mine.map(c => c.at || 0)) : 0;
+  if (d.kind === 'h') { const T = tbTab(), bt = tbBar(T), bars = Math.round(dx / (bt * TL_PX)), cs = tbClipList(T, d.id), mine = d.clip != null ? cs.filter(c => c.id === d.clip) : cs, off = mine.length ? Math.min(...mine.map(c => c.at || 0)) : 0;
     d.bars = Math.max(-Math.floor(off / bt), bars); const px = d.bars * bt * TL_PX;
     if (d.clip != null && d.cg) d.cg.setAttribute('transform', `translate(${px} 0)`); else d.lane.querySelector('svg').style.transform = `translateX(${px}px)`; }
   else { d.lane.style.transform = `translateY(${dy}px)`; d.lane.classList.add('drag'); d.dy = dy; }
@@ -1063,7 +1075,7 @@ document.addEventListener('pointerup', () => {
   const T = tbTab(); if (!T) return;
   if (!d.moved) { if (d.kind === 'h' && d.clip != null) { const now = Date.now(), dbl = d.touch && tlTap0 && tlTap0.clip === d.clip && tlTap0.id === d.id && now - tlTap0.at < 450; tlTap0 = {id:d.id, clip:d.clip, at:now}; tbClipPick(d.id, d.clip); if (dbl) tbTlOpen(d.id); else render(); } return; }      // a tap on a clip: it's the one written
   if (d.kind === 'h' && d.edge) { if (d.dtk) clipTrim(T, d.id, d.clip, d.edge, d.dtk); tbClipPick(d.id, d.clip); if (tbp.on && !tbp.rec) tbStart(0); render(); return; }      // trimmed
-  if (d.kind === 'h' && d.bars) { const bt = T.beats * TQ, dt = d.bars * bt;
+  if (d.kind === 'h' && d.bars) { const bt = tbBar(T), dt = d.bars * bt;
     tbEditTab(X => { const tr = d.id ? (X.tracks || []).find(x => x.id === d.id) : null, audio = tr && tr.kind === 'audio';
       tbClipList(X, d.id).filter(c => d.clip == null || c.id === d.clip).forEach(c => { c.at = Math.max(0, (c.at || 0) + dt); if (!c.at && !audio) delete c.at; }); });
     if (d.clip != null) tbClipPick(d.id, d.clip); }
@@ -1087,7 +1099,7 @@ function tbListPage(TT, list){
 }
 function tbSeqPage(T, TT, list){
   return `<div class="tbx">${tbTracksHtml(TT)}${tbSeqHtml(T)}${tbKitHtml()}${feelHtml(TT)}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
-    ${fold('tbset', 'Tab settings', `${esc(TT.name)} · ${TT.beats}/4`, `<div class="row"><span class="sp-tempo"><button type="button" class="ib" data-act="tbbeats" data-v="-1" aria-label="Fewer beats a bar"${TT.beats <= 1 ? ' disabled' : ''}>−</button><b>${TT.beats}/4</b><button type="button" class="ib" data-act="tbbeats" data-v="1" aria-label="More beats a bar"${TT.beats >= 12 ? ' disabled' : ''}>+</button></span>
+    ${fold('tbset', 'Tab settings', `${esc(TT.name)} · ${TT.beats}/${TT.unit || 4}`, `<div class="row">${tbMeterHtml(TT)}
         <button type="button" class="chip${state.tabClick ? ' sel' : ''}" data-act="tbclick" aria-pressed="${!!state.tabClick}">Click</button><button type="button" class="chip${state.tabCount ? ' sel' : ''}" data-act="tbcount" aria-pressed="${!!state.tabCount}">Count in</button></div>`)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
 }
@@ -1103,8 +1115,7 @@ function keysClean(ns){ return (Array.isArray(ns) ? ns : []).filter(n => Array.i
 const keysEnd = L => (L.notes || []).reduce((e, n) => Math.max(e, n[0] + n[1]), 0);
 /* where any track ends, in ticks from the start of the tab */
 function tbEndOf(T, L){
-  const spt = 60 / T.bpm / TQ;
-  if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c) * tbRepOfC(c); return Math.max(e, c.at + (d || 4 * 60 / T.bpm) / spt); }, 0);
+  if (L.kind === 'audio') return (L.clips || []).reduce((e, c) => { const d = tbClipDur(c) * tbRepOfC(c); return Math.max(e, Tempo.after(T, c.at, d || 4 * 60 / T.bpm)); }, 0);
   return (L.at || 0) + (L.kind === 'keys' ? keysEnd(L) : tbStarts(L)[L.cols.length]);
 }
 /* the built-in sounds: a few oscillators each, shaped by an envelope; a note rings on a little after it ends */
@@ -1144,7 +1155,7 @@ const prPX = () => 1.25 * (state.keysZoom || 1), prRH = () => matchMedia("(point
 /* the picked note's end, to drag it longer or shorter: big enough for a finger */
 const prGrip = (tr, lo, hi, PX, RH) => { const n = kst.sel >= 0 && (tr.notes || [])[kst.sel]; if (!n || n[2] < lo || n[2] >= hi) return ''; const x = (n[0] + n[1]) * PX; return `<rect class="prgrip" data-k="${kst.sel}" x="${(x - 9).toFixed(1)}" y="${(hi - 1 - n[2]) * RH}" width="18" height="${RH}" rx="4"><title>Drag to make it longer or shorter</title></rect>`; };
 function keysRollHtml(T){
-  const tr = T.track, TT = tbTab(), bt = TT.beats * TQ, PX = prPX(), RH = prRH(), lo = kst.lo, hi = lo + 24, H = (hi - lo) * RH;
+  const tr = T.track, TT = tbTab(), bt = tbBar(TT), PX = prPX(), RH = prRH(), lo = kst.lo, hi = lo + 24, H = (hi - lo) * RH;
   const end = Math.max(4 * bt, keysEnd(tr) + bt, kst.at + bt), W = Math.round((Math.ceil(end / bt) + 1) * bt * PX), g = state.keysGrid || 6;
   let rows = ''; for (let p = lo; p < hi; p++) { const y = (hi - 1 - p) * RH; rows += `<rect x="0" y="${y}" width="${W}" height="${RH}" class="${isBlack(p) ? 'kb' : 'kw'}${p % 12 === 0 ? ' kc' : ''}"/>`; }
   let lines = ''; for (let x = 0; x <= W / PX; x += g) lines += `<line x1="${x * PX}" y1="0" x2="${x * PX}" y2="${H}" class="${x % bt ? x % TQ ? 'g' : 'b' : 'bar'}"/>`;
@@ -1157,7 +1168,7 @@ function keysRollHtml(T){
     <svg class="prsvg" id="prsvg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-px="${PX}" data-rh="${RH}" role="img" aria-label="Piano roll: tap to put a note in, drag one to move it, drag its end to make it longer, double tap to take it out">${rows}${lines}${notes}${prGrip(tr, lo, hi, PX, RH)}<line x1="${kst.at * PX}" y1="0" x2="${kst.at * PX}" y2="${H}" class="cur"/><line id="prph" x1="0" y1="0" x2="0" y2="${H}" class="ph" visibility="hidden"/></svg></div></div>`;
 }
 function tbKeysHtml(T){
-  const tr = T.track, TT = tbTab(), n = kst.sel >= 0 && (tr.notes || [])[kst.sel], bt = TT.beats * TQ, len = state.keysLen || 24, g = state.keysGrid || 6;
+  const tr = T.track, TT = tbTab(), n = kst.sel >= 0 && (tr.notes || [])[kst.sel], bt = tbBar(TT), len = state.keysLen || 24, g = state.keysGrid || 6;
   return `${keysRollHtml(T)}
     <div class="tbtools"><div class="row nw"><button type="button" class="ib" data-act="tbkmove" data-v="-1" aria-label="Cursor back"${kst.at > 0 ? '' : ' disabled'}>◀</button><button type="button" class="ib" data-act="tbkmove" data-v="1" aria-label="Cursor on">▶</button>
       <span class="info">Bar ${Math.floor(kst.at / bt) + 1}, beat ${((kst.at % bt) / TQ + 1).toFixed(kst.at % TQ ? 2 : 0).replace(/\.?0+$/, '')}</span>
@@ -1287,7 +1298,7 @@ function tbPasteCols(){
 /* triplet groups, for their brackets: three in the time of two (a "3"), or six 16th triplets filling a beat (a "6").
    A group never crosses a bar line; one that's cut short is marked as not full. */
 function tbTuplets(T){
-  const st = tbStarts(T), bt = T.beats * TQ, out = [], tri = k => { const d = T.cols[k] && tbDec(T.cols[k].d); return !!d && d.m === 'tri'; };
+  const st = tbStarts(T), bt = tbBar(T), out = [], tri = k => { const d = T.cols[k] && tbDec(T.cols[k].d); return !!d && d.m === 'tri'; };
   let k = 0;
   while (k < T.cols.length) {
     if (!tri(k)) { k++; continue; }
@@ -1308,7 +1319,7 @@ function tbPmToggle(){
 }
 /* the bars, by where the beats fall: [{from, to, ticks}]; the last one is the bar being written (maybe empty) */
 function tbBars(T){
-  const bt = T.beats * TQ, bars = []; let cur = {from:0, ticks:0};
+  const bt = tbBar(T), bars = []; let cur = {from:0, ticks:0};
   T.cols.forEach((c, k) => { cur.ticks += c.d; if (cur.ticks >= bt) { bars.push(Object.assign(cur, {to:k + 1})); cur = {from:k + 1, ticks:0}; } });
   bars.push(Object.assign(cur, {to:T.cols.length}));
   return bars;
@@ -1439,7 +1450,7 @@ function tbFromPhrase(){
 }
 function tbFromPins(){
   const T = tbDoc(); if (!T) return;
-  const d = tbFit(T.beats * TQ), cols = state.pins.map(p => { const sh = p.shape || (pinVoicing(p) || {}).shape; return sh && sh.length ? {d, n:sh.map(q => ({s:q.s, f:q.f})), lab:String(p.name).slice(0, 24)} : null; }).filter(Boolean);
+  const d = tbFit(tbBar(T)), cols = state.pins.map(p => { const sh = p.shape || (pinVoicing(p) || {}).shape; return sh && sh.length ? {d, n:sh.map(q => ({s:q.s, f:q.f})), lab:String(p.name).slice(0, 24)} : null; }).filter(Boolean);
   if (!cols.length) { toast('Pin some chords on the Progression tab first.'); return; }
   tbInsert(cols, cols.length === 1 ? '1 chord' : cols.length + ' chords');
 }
@@ -1451,7 +1462,7 @@ function tbFromPicks(){
 /* ---- as plain text, to copy anywhere; and reading text tab back in ---- */
 function tbText(T){
   const tun = tunOf(T.track), rws = strRows(tun.length), names = rws.map(s => { const n = DEFAULT[mod(tun[s])]; return s === tun.length - 1 && tun.length > 4 ? n.toLowerCase() : n; });
-  const nw = Math.max(...names.map(n => n.length)), out = [`${T.name} · ${T.bpm} bpm · ${T.beats}/4`];
+  const nw = Math.max(...names.map(n => n.length)), out = [`${T.name} · ${T.bpm} bpm · ${T.beats}/${T.unit || 4}`];
   const last = [], blocks = []; let blk = null;
   const tups = tbTuplets(T);
   const start = () => { blk = {lab:' '.repeat(nw + 1), pm:' '.repeat(nw + 1), tp:' '.repeat(nw + 1), str:names.map(n => n.padEnd(nw) + '|'), rh:' '.repeat(nw + 1), any:false}; };
@@ -1486,11 +1497,11 @@ const TB_STR = /^\s*[A-Ga-g][#b♯♭]?\s*[|:]/, TB_BARE = /^\s*\|?[-0-9hpbsx\/\
 const tbIsStr = l => typeof l === 'string' && (TB_STR.test(l) || (TB_BARE.test(l) && /---/.test(l)));
 function tbParse(txt){
   const L = String(txt || '').replace(/\r/g, '').replace(/\t/g, '    ').split('\n'), cols = [];
-  let name = '', bpm = 0, beats = 0, seen = false;
+  let name = '', bpm = 0, beats = 0, unit = 4, seen = false;
   for (let i = 0; i < L.length; i++) {
     if (!seen && L[i].trim() && !tbIsStr(L[i])) {
-      const m = L[i].match(/^(.*?) · (\d+) bpm · (\d+)\/4\s*$/);
-      if (m) { name = m[1]; bpm = +m[2]; beats = +m[3]; } else if (!name) name = L[i].trim().slice(0, 60);
+      const m = L[i].match(/^(.*?) · (\d+) bpm · (\d+)\/([48])\s*$/);
+      if (m) { name = m[1]; bpm = +m[2]; beats = +m[3]; unit = +m[4]; } else if (!name) name = L[i].trim().slice(0, 60);
     }
     if (i + 5 >= L.length || ![0, 1, 2, 3, 4, 5].every(k => tbIsStr(L[i + k]))) continue;
     seen = true;
@@ -1534,7 +1545,7 @@ function tbParse(txt){
     i += 5 + (rh ? 1 : 0);
   }
   if (!cols.length) return null;
-  return tbClean({id:Date.now(), name:name || 'Pasted tab', bpm:bpm || 90, beats:beats || 4, cols});
+  return tbClean({id:Date.now(), name:name || 'Pasted tab', bpm:bpm || 90, beats:beats || 4, unit, cols});
 }
 /* ---- a track's effects, in order: filter, EQ, drive, compressor, then delay and reverb sends. Only what's changed from
    these is saved. Envelopes: points [tick, value] for vol, pan, cut (filter cutoff), drv, dly, rev. ---- */
@@ -1576,7 +1587,7 @@ function envClean(x){
 }
 /* ---- drawing it ---- */
 function tbSheet(T){
-  const dr = T.kind === 'drums', bt = T.beats * TQ, bars = tbBars(T), last = [], tun = tunOf(T.track), rws = dr ? DROWS : strRows(tun.length), mutes = dr ? new Map() : tbMutes(T), rg = tbRange(T), tps = tbTuplets(T), tpOf = []; let tick = 0;
+  const dr = T.kind === 'drums', bt = tbBar(T), bars = tbBars(T), last = [], tun = tunOf(T.track), rws = dr ? DROWS : strRows(tun.length), mutes = dr ? new Map() : tbMutes(T), rg = tbRange(T), tps = tbTuplets(T), tpOf = []; let tick = 0;
   tps.forEach(g => { for (let k = g.from; k <= g.to; k++) tpOf[k] = g; });
   if (!dr && tbc.s >= tun.length) tbc.s = tun.length - 1;      // a bass has four strings
   const col = k => {
@@ -1646,7 +1657,7 @@ function renderTabPage(){
   if (T.kind === 'keys') return tbKeysPage(T, TT, list);
   const c = tbAt(T), q = c && c.n.find(z => z.s === tbc.s), dc = tbCurDur(), bars = tbBars(T), bi = bars.findIndex(b => tbc.c >= b.from && (tbc.c < b.to || b === bars[bars.length - 1]));
   const rd = !dr && c && c.n.length > 1 ? readings(c.n.filter(z => z.t !== 'x')).sel : null, ph = tbPhLayer();
-  const where = c ? `Column ${tbc.c + 1} of ${T.cols.length} · bar ${bi + 1} · ${dr ? DK[tbc.s].name : strOrd(tbc.s, tunOf(T.track).length) + ' string'}${rd ? ` · sounds like <b>${rd.name}</b>` : ''}${bars[bi] && bars[bi].ticks > T.beats * TQ ? ` · this bar is longer than ${T.beats} beats` : ''}` : `New column · bar ${bi + 1}. ${dr ? 'Tap the drums' : 'Tap the neck'} to put ${dr ? 'hits' : 'notes'} in it${state.tabAdv ? '' : ', then Next ▶'}.`;
+  const where = c ? `Column ${tbc.c + 1} of ${T.cols.length} · bar ${bi + 1} · ${dr ? DK[tbc.s].name : strOrd(tbc.s, tunOf(T.track).length) + ' string'}${rd ? ` · sounds like <b>${rd.name}</b>` : ''}${bars[bi] && bars[bi].ticks > tbBar(T) ? ` · this bar is longer than ${T.beats} beats` : ''}` : `New column · bar ${bi + 1}. ${dr ? 'Tap the drums' : 'Tap the neck'} to put ${dr ? 'hits' : 'notes'} in it${state.tabAdv ? '' : ', then Next ▶'}.`;
   const sel = (() => { const rg = tbRange(T), pst = tbClip && tbClip.length ? `<button type="button" class="btn" data-act="tbpastecols" title="Put the copied columns in at the cursor">Paste ${tbClip.length}</button>` : '';
     if (!tbSel) return {bar:pst ? `<div class="row nw tbselrow">${pst}<span class="info">at the cursor</span></div>` : '', btn:`<button type="button" class="btn" data-act="tbselect"${T.cols.length ? '' : ' disabled'} title="Select columns to copy, cut or delete">Select</button>`};
     return {bar:`<div class="row nw tbselrow"><span class="info"><b>${rg ? rg[1] - rg[0] + 1 : 0}</b> selected · tap the last column</span><button type="button" class="btn" data-act="tbcopycols"${rg ? '' : ' disabled'}>Copy</button><button type="button" class="btn" data-act="tbcut"${rg ? '' : ' disabled'}>Cut</button><button type="button" class="btn" data-act="tbseldel"${rg ? '' : ' disabled'}>Delete</button><button type="button" class="ib" data-act="tbselclear" aria-label="Stop selecting">✕</button>${pst}</div>`, btn:''};
@@ -1693,8 +1704,8 @@ function renderTabPage(){
         <button type="button" class="btn" data-act="tbaddpins"${state.pins.length ? '' : ' disabled'}>＋ Pinned chords${state.pins.length ? ` (${state.pins.length})` : ''}</button>
         <button type="button" class="btn" data-act="tbaddpicks"${state.picks.length ? '' : ' disabled'}>＋ Chord finder notes</button></div>
       <span class="hint tip">These go in at the cursor. The phrase comes from the practice phrases on the Layers tab, with its chords as labels.</span>`}`)}
-    ${fold('tbset', 'Tab settings', `${esc(T.name)} · ${T.beats}/4${state.tabClick ? ' · click' : ''}${state.tabCount ? ' · count-in' : ''}`, `<div class="row"><input class="task-in tbname" id="tbname" type="text" maxlength="60" autocomplete="off" aria-label="Tab name" value="${esc(T.name)}">
-        <span class="sp-tempo"><button type="button" class="ib" data-act="tbbeats" data-v="-1" aria-label="Fewer beats a bar"${T.beats <= 1 ? ' disabled' : ''}>−</button><b>${T.beats}/4</b><button type="button" class="ib" data-act="tbbeats" data-v="1" aria-label="More beats a bar"${T.beats >= 12 ? ' disabled' : ''}>+</button></span></div>
+    ${fold('tbset', 'Tab settings', `${esc(T.name)} · ${T.beats}/${T.unit || 4}${state.tabClick ? ' · click' : ''}${state.tabCount ? ' · count-in' : ''}`, `<div class="row"><input class="task-in tbname" id="tbname" type="text" maxlength="60" autocomplete="off" aria-label="Tab name" value="${esc(T.name)}">
+        ${tbMeterHtml(T)}</div>
       <div class="row"><button type="button" class="chip${state.tabClick ? ' sel' : ''}" data-act="tbclick" aria-pressed="${!!state.tabClick}" title="A click on every beat">Click</button>
         <button type="button" class="chip${state.tabCount ? ' sel' : ''}" data-act="tbcount" aria-pressed="${!!state.tabCount}" title="One bar of clicks first">Count in</button>
         <button type="button" class="chip tog${state.tabFromCur ? ' sel' : ''}" data-act="tbfromcur" aria-pressed="${!!state.tabFromCur}" title="Play starts where the cursor is, not at the beginning">Play from the cursor</button></div>`)}
@@ -1787,12 +1798,12 @@ function handleTab(act, b){
     case 'tbseqclear': { const tr = T.track; if (!tr || !tr.seq) break; tbEditTab(() => { tr.seq.h = []; seqApply(tr, tbTab()); }); break; }
     case 'tbseqres': { const tr = T.track, sq = tr && tr.seq, r2 = +v; if (!sq || ![2, 3, 4].includes(r2) || r2 === sq.res) break;
       tbEditTab(() => { const seen = new Set(); sq.h = sq.h.map(e => [e[0], Math.round(e[1] * r2 / sq.res), e[2]]).filter(e => !seen.has(e[0] + ':' + e[1]) && seen.add(e[0] + ':' + e[1])).map(e => e[2] ? e : [e[0], e[1]]); sq.res = r2; seqApply(tr, tbTab()); }); break; }
-    case 'tbseqbars': { const tr = T.track, sq = tr && tr.seq; if (!sq) break; tbEditTab(() => { const old = sq.bars, nb = num(+v, 1, 4, 1), per0 = old * tbTab().beats * sq.res;
+    case 'tbseqbars': { const tr = T.track, sq = tr && tr.seq; if (!sq) break; tbEditTab(() => { const old = sq.bars, nb = num(+v, 1, 4, 1), per0 = old * seqBarSteps(tbTab(), sq.res);
       if (nb > old) { const add = []; for (let c = 1; c < nb / old; c++) sq.h.forEach(e => add.push([e[0], e[1] + c * per0].concat(e[2] ? [e[2]] : []))); sq.h = sq.h.concat(add); }      // longer: the pattern copied into the new bars
       sq.bars = nb; sq.h = sq.h.filter(e => e[1] < seqSteps(sq, tbTab())); sq.rep = Math.max(1, Math.round(sq.rep * old / nb)); seqApply(tr, tbTab()); }); break; }
     case 'tbseqrep': { const tr = T.track, sq = tr && tr.seq; if (!sq) break; tbEditTab(() => { sq.rep = Math.max(1, Math.min(64, sq.rep + +v)); seqApply(tr, tbTab()); }); break; }
     case 'tbseqbeat': { const tr = T.track, sq = tr && tr.seq, P = TB_BEATS[v]; if (!sq || !P) break; const res = TQ / P[1], X = tbTab();
-      tbEditTab(() => { const h = []; for (let b2 = 0; b2 < X.beats * sq.bars; b2++) for (let j = 0; j < res; j++) P[2](b2 % X.beats, j).forEach(s => h.push([s, b2 * res + j])); sq.res = res; sq.h = h; seqApply(tr, X); }); break; }
+      tbEditTab(() => { const h = [], pb = seqBarSteps(X, res); for (let br = 0; br < sq.bars; br++) for (let qb = 0; qb * res < pb; qb++) for (let j = 0; j < res && qb * res + j < pb; j++) P[2](qb, j).forEach(s => h.push([s, br * pb + qb * res + j])); sq.res = res; sq.h = h; seqApply(tr, X); }); break; }      // (a quarter at a time, to the bar's end)
     case 'tbwamlist': wamCatalog(); return true;
     case 'tbprojout': projExport(tbTab()); return true;
     case 'tbkeep': storeKeep(true); return true;
@@ -1853,7 +1864,7 @@ function handleTab(act, b){
     case 'tbclipdel': { const c = tbClipOf(T, tba.clip); if (!c) break; tbEditTab(() => { T.track.clips = T.track.clips.filter(x => x !== c); }); tba.clip = null; break; }
     case 'tbclipmove': { const c = tbClipOf(T, tba.clip); if (!c) break; tbEditTab(() => { c.at = Math.max(0, c.at + +v); }); break; }
     case 'tbclipnudge': { const c = tbClipOf(T, tba.clip); if (!c) break; tbEditTab(() => { c.off = Math.max(0, Math.round((c.off + +v / 1000) * 1000) / 1000); }); break; }
-    case 'tbcliptrim': { const c = tbClipOf(T, tba.clip), d = c && tbClipDur(c), A = c && tbAudC[c.take]; if (!c || !d || !A || !A.buf) break; const spt = 60 / T.bpm / TQ, dt = +v * spt;
+    case 'tbcliptrim': { const c = tbClipOf(T, tba.clip), d = c && tbClipDur(c), A = c && tbAudC[c.take]; if (!c || !d || !A || !A.buf) break; const spt = Tempo.sptAt(tbTab(), c.at), dt = +v * spt;      // (seconds a tick where the clip starts)
       tbEditTab(() => { if (b.dataset.e === 's') { const dd = Math.max(-c.off, Math.min(d - 0.05, dt)); c.at = Math.max(0, c.at + Math.round(dd / spt)); c.off += dd; c.len = d - dd; } else c.len = Math.max(0.05, Math.min(A.buf.duration - c.off, d + dt)); if (c.len >= A.buf.duration - c.off - 0.001) delete c.len; }); break; }    case 'tbtrackdel': { const X = tbTab(), tr = tbTrack(X); if (!tr) break; if (tbDelArm !== 'tr' + tr.id) { tbDelArm = 'tr' + tr.id; break; } tbDelArm = null; if (tbp.on) tbStop(true); tbEditTab(Y => { Y.tracks = Y.tracks.filter(x => x.id !== tr.id); wamFxDrop(tr.id); if (!Y.tracks.length) delete Y.tracks; }); state.tabTrack = 0; tbc.c = Math.min(tbc.c, X.cols.length); tbc.s = 5; break; }
     case 'tbbeat': tbBeat(v); break;
     case 'tbkitplay': drumHit(+v, 0, null, '', kitCur()); return true;
@@ -1896,6 +1907,8 @@ function handleTab(act, b){
     case 'tbcell': if (tbShift && !tbSel) tbSel = {a:Math.min(tbc.c, Math.max(0, T.cols.length - 1))}; tbc = {c:Math.min(+b.dataset.c, T.cols.length), s:+b.dataset.s}; tbNum = null; { const z = tbAt(T), q = z && z.n.find(x => x.s === tbc.s); if (q && T.kind === 'drums') drumHit(q.s, 0, null, q.t, kitCur()); else if (q && q.t !== 'x') pluck(TUNINGS[state.tuning].midi[q.s] + q.f); } break;
     case 'tbbpm': T.bpm = Math.max(30, Math.min(300, T.bpm + +v)); storeTabs(); break;
     case 'tbbeats': tbEdit(T => { T.beats = Math.max(1, Math.min(12, T.beats + +v)); }); (tbTab().tracks || []).forEach(tr => { if (tr.seq) seqApply(tr, tbTab()); }); storeTabs(); break;
+    case 'tbunit': { const u = +v === 8 ? 8 : 4, X = tbTab(); if ((X.unit || 4) === u) break;      // /4 and /8 swap keeping the bar's length (3/4 and 6/8); 4/4 becomes 8/8
+      tbEditTab(Y => { if (u === 8) { Y.unit = 8; Y.beats = Math.min(12, Y.beats * 2); } else { delete Y.unit; Y.beats = Math.max(1, Math.round(Y.beats / 2)); } (Y.tracks || []).forEach(tr => { if (tr.seq) seqApply(tr, Y); }); }); break; }
     case 'tbplay': if (tbp.on) tbStop(true); else if (T.kind === 'audio') tbStart(0, state.tabFromCur ? {tick:tba.at} : {}); else if (T.kind === 'keys') tbStart(0, state.tabFromCur ? {tick:kst.at + (T.track.at || 0)} : {}); else tbStart(state.tabFromCur && tbc.c < T.cols.length && T.cols.slice(tbc.c).some(x => x.n.length) ? tbc.c : 0); break;
     case 'tbfromcur': state.tabFromCur = !state.tabFromCur; break;
     case 'tbplayhere': tbStart(tbc.c); break;
@@ -1905,6 +1918,7 @@ function handleTab(act, b){
     case 'tbkeys': kbHelp(); return true;
     case 'tbmidion': midiConnect(); return true;
     case 'tbretr': Sends.set('r', 'size', +v); break;
+    case 'tbtmadd': case 'tbtmpick': case 'tbtmbpm': case 'tbtmramp': case 'tbtmmove': case 'tbtmdel': return Tempo.act(act, v);
     case 'tbsecadd': case 'tbsecpick': case 'tbsecgo': case 'tbsecloop': case 'tbsecdup': case 'tbsecmove': case 'tbsecgrow': case 'tbsecdel': case 'tbsecunl': case 'tbsecname': return Sections.act(act, v, b);
     case 'tbgrpnew': case 'tbgrpdel': case 'tbgrpmute': case 'tbgrpsolo': case 'tbgrpin': Groups.act(act, v, b); break;
     case 'tbretd': Sends.set('d', 'sync', v); break;

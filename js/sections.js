@@ -16,7 +16,7 @@ let sel = 0, dropAt = 0;      // the section picked (its id); when a drag last e
 
 const list = T => T && Array.isArray(T.secs) ? T.secs : [];
 const sorted = T => list(T).slice().sort((x, y) => x.a - y.a);
-const barT = T => T.beats * TQ;
+const barT = T => tbBar(T);
 const colOf = name => { const k = String(name).toLowerCase().replace(/\s*\d+$/, ''); return k in COL ? COL[k] : [...k].reduce((h, c) => h + c.charCodeAt(0), 0) % 7; };
 /* its name as shown: numbered when the song has more than one of it (Chorus 1, Chorus 2) */
 function label(T, s){ const same = sorted(T).filter(x => x.name === s.name); return same.length > 1 ? s.name + ' ' + (same.indexOf(s) + 1) : s.name; }
@@ -27,7 +27,7 @@ function where(tk){ const T = tbTab(), s = T && tk != null && at(T, tk); return 
 
 /* ---- the song, a stretch at a time. X is a copy of the tab (plain data); S hands out new ids ---- */
 const cp = o => JSON.parse(JSON.stringify(o));
-const spt = X => 60 / X.bpm / TQ;
+
 const isA = kind => kind === 'audio';
 const lanesOf = X => [{kind:'gtr', o:X, k:'gclips'}].concat((X.tracks || []).map(tr => ({kind:tr.kind, o:tr, k:'clips'})));
 const envSlots = X => [{o:X, k:'genv'}, {o:X, k:'menv'}].concat((X.tracks || []).map(tr => ({o:tr, k:'env'})));
@@ -35,14 +35,14 @@ const envEach = (X, fn) => envSlots(X).forEach(sl => { const E = sl.o[sl.k]; if 
 const addPt = (P, tk, v) => { if (!P.some(p => p[0] === tk)) P.push([tk, v]); };
 const byTick = (x, y) => x[0] - y[0];
 function endOf(X, kind, c){
-  if (isA(kind)) { const d = tbClipDur(c); return d ? c.at + d * tbRepOfC(c) / spt(X) : c.at; }
+  if (isA(kind)) { const d = tbClipDur(c); return d ? Tempo.after(X, c.at, d * tbRepOfC(c)) : c.at; }
   return (c.at || 0) + tbClipLen(kind, c);
 }
 /* a clip that repeats, as that many clips one after another */
 function unroll(X, kind, c, S){
   const rep = tbRepOfC(c), out = [];
   if (isA(kind)) { const d = tbClipDur(c); if (!d) return [c];
-    for (let r = 0; r < rep; r++) { const x = Object.assign(cp(c), {id:r ? S.nid() : c.id, at:c.at + r * d / spt(X), len:d}); delete x.rep; if (r && c.stack) x.stack = S.stack(c.stack, 'r' + r); out.push(x); }
+    for (let r = 0; r < rep; r++) { const x = Object.assign(cp(c), {id:r ? S.nid() : c.id, at:Tempo.after(X, c.at, r * d), len:d}); delete x.rep; if (r && c.stack) x.stack = S.stack(c.stack, 'r' + r); out.push(x); }
     return out; }
   const len = c.len > 0 ? c.len : tbClipRaw(kind, c);
   for (let r = 0; r < rep; r++) { const x = Object.assign(cp(c), {id:r ? null : c.id, at:(c.at || 0) + r * len, len}); delete x.rep; out.push(x); }
@@ -52,7 +52,7 @@ function unroll(X, kind, c, S){
    rings on over the line, as it did); the second part starts with what starts from the line on. An audio clip is cut
    at the line, and the other takes of its stack with it. */
 function split(X, kind, c, t, S){
-  if (isA(kind)) { const d = tbClipDur(c), cut = (t - c.at) * spt(X), one = Object.assign(cp(c), {len:cut}), two = Object.assign(cp(c), {id:S.nid(), at:t, off:(c.off || 0) + cut, len:d - cut});
+  if (isA(kind)) { const d = tbClipDur(c), cut = Tempo.sec(X, t) - Tempo.sec(X, c.at), one = Object.assign(cp(c), {len:cut}), two = Object.assign(cp(c), {id:S.nid(), at:t, off:(c.off || 0) + cut, len:d - cut});
     delete one.fo; delete two.fi; if (c.stack) two.stack = S.stack(c.stack, 't' + t); return [one, two]; }
   const lt = t - (c.at || 0), one = cp(c), two = cp(c); delete one.seq; delete two.seq; delete two.name; two.id = null;
   const own = ce => { if (c.len > 0) one.len = Math.min(c.len, Math.max(lt, ce)); else delete one.len; };      // (a length of its own: to the line, or as far as what rings over it)
@@ -83,6 +83,7 @@ function insertTime(X, t, d, S){
     P.forEach(p => { if (p[0] >= t) p[0] += d; }); if (hold) { addPt(P, t, v); addPt(P, t + d, v); } P.sort(byTick); });
   list(X).forEach(s => { if (s.a >= t) { s.a += d; s.b += d; } else if (s.b > t) s.b += d; });
   const R = X.reg; if (R) { if (R.a >= t) { R.a += d; R.b += d; } else if (R.b > t) R.b += d; }
+  Tempo.shift(X, t, d);      // tempo changes move along too
 }
 /* the bars from a to b taken out: what comes after moves up */
 function removeTime(X, a, b, S){
@@ -95,6 +96,7 @@ function removeTime(X, a, b, S){
     E[k] = Q.sort(byTick); });
   X.secs = list(X).map(s => Object.assign(s, {a:f(s.a), b:f(s.b)})).filter(s => s.b > s.a);
   if (X.reg) { X.reg = {a:f(X.reg.a), b:f(X.reg.b)}; if (X.reg.b <= X.reg.a) delete X.reg; }
+  Tempo.cut(X, a, b);
 }
 /* what's in a to b (cut at both ends first), to put somewhere else: each lane's clips, each envelope's points */
 function copyRange(X, a, b){
@@ -102,10 +104,11 @@ function copyRange(X, a, b){
   const envs = envSlots(X).map(sl => { const E = sl.o[sl.k]; if (!E || typeof E !== 'object') return null; const o = {};
     Object.keys(E).forEach(k => { const P = E[k], lg = k === 'cut'; if (Array.isArray(P) && P.length) o[k] = {v0:envAt(P, a, lg), v1:envAt(P, b - 1, lg), pts:P.filter(p => p[0] > a && p[0] < b - 1).map(p => [p[0] - a].concat(p.slice(1)))}; });
     return o; });
-  return {lanes, envs};
+  return {lanes, envs, tempo:Tempo.copy(X, a, b)};
 }
 /* ...and put at p, into len ticks of room made there */
 function paste(X, p, len, C, S){
+  Tempo.paste(X, p, len, C.tempo);      // its tempo, and the tempo after it as it was
   lanesOf(X).forEach((Ln, i) => { const add = (C.lanes[i] || []).map(c => { const x = Object.assign(cp(c), {at:c.at + p, id:isA(Ln.kind) ? S.nid() : null}); if (x.stack) x.stack = S.stack(x.stack, 'p' + p); return x; });
     if (add.length) Ln.o[Ln.k] = (Ln.o[Ln.k] || []).concat(add); });
   envSlots(X).forEach((sl, i) => { const o = C.envs[i], E = sl.o[sl.k]; if (!o || !E) return;
@@ -128,7 +131,7 @@ function run(fn, msg){
     if (cs.length > (isA(Ln.kind) ? MAXA : MAXN)) { toast(`That would put more than ${isA(Ln.kind) ? MAXA : MAXN} clips on ${Ln.o === X ? 'the guitar' : Ln.o.name}, more than a track keeps. Join some clips first.`); return false; }
   }
   tbEditTab(T2 => {
-    T2.gclips = X.gclips; ['genv', 'menv', 'reg'].forEach(k => { if (X[k]) T2[k] = X[k]; else delete T2[k]; });
+    T2.gclips = X.gclips; T2.bpm = X.bpm; ['genv', 'menv', 'reg', 'tempo'].forEach(k => { if (X[k]) T2[k] = X[k]; else delete T2[k]; });
     (T2.tracks || []).forEach((tr, i) => { const x = X.tracks[i]; if (!x) return; tr.clips = x.clips; if (x.env) tr.env = x.env; else delete tr.env; });
     if (X.secs.length) T2.secs = X.secs.sort((x, y) => x.a - y.a); else delete T2.secs;
   });

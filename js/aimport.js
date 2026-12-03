@@ -34,11 +34,11 @@ async function audImport(files, where){
   } finally { aimpBusy = false; }
   if (!got.length) { toast(`This browser can’t read ${bad.length > 1 ? 'those files' : bad[0] || 'that file'}.`); return; }
   // in one undo step: a new audio track if it needs one, then the clips, one after another
-  const spt = 60 / T.bpm / TQ, ids = []; let t = Math.max(0, at0);
+  const ids = []; let t = Math.max(0, at0);
   tbEditTab(X => {
     if (!tr) { let tid = Date.now(); while ((X.tracks || []).some(x => x.id === tid)) tid++; tr = {id:tid, kind:'audio', name:got[0].meta.song.slice(0, 24), clips:[], cols:[]}; X.tracks = (X.tracks || []).concat([tr]); }
     got.forEach(g => { let cid = Date.now(); while ((tr.clips || []).some(c => c.id === cid) || ids.includes(cid)) cid++; ids.push(cid);
-      tr.clips = (tr.clips || []).concat([{id:cid, take:g.meta.id, at:t, off:0, name:g.meta.song}]); t = Math.ceil((t + g.dur / spt) / TQ) * TQ; });
+      tr.clips = (tr.clips || []).concat([{id:cid, take:g.meta.id, at:t, off:0, name:g.meta.song}]); t = Math.ceil(Tempo.after(T, t, g.dur) / TQ) * TQ; });
   });
   tbGoTrack(tr.id); tba.at = Math.max(0, at0); tba.clip = ids[ids.length - 1];
   const tempo = got.find(g => g.bpm && Math.abs(g.bpm - T.bpm) > 0.5);
