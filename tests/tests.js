@@ -19,6 +19,7 @@
   const state_layers_count = () => 0;
   const state_pins = () => window.fretboardAtlas.state.pins.length;
   const state_layers = () => qa('.card .ttl b').map(b => b.textContent).join('|');
+  window.audioProbe = () => {};      // the headless clock is virtual: the sound watchdog would think the engine had stopped (its own test marks it stuck by hand)
   if (window.fretboardAtlas) window.fretboardAtlas.sheetsOn = false;      // the tools on the page, where these tests look for them (the panels have their own test)
   const run = (name, fn) => { try { fn(); } catch (e) { fail++; out.push('FAIL ' + name + ' threw: ' + e.message); } };
   // tests that wait (decoding a file, say): they run one after another, once every other test has run
@@ -3393,6 +3394,35 @@
     try { const o = new OfflineAudioContext(1, 4410, 44100); A.tbEngine(o, o.destination, {srcs:[], mix:{}, dr:0, au:0}).pass(TT(), null, 0, t => t * 0.01, 0.01, 96, {opt:1}); } finally { window.drumHit = dh0; }
     has('drums swing: the off-beat hit late', hits.join(), '2@0.1488');
     A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });
+  run('a MIDI keyboard on a keys track', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab(), M = A.midi;
+    const send = (...d) => M.midiMsg({data:d, timeStamp:performance.now()});
+    tab('tab'); click('[data-act="tbnew"]'); click('[data-act="tbaddtrack"][data-v="keys"]');
+    const acc0 = M.midi.acc; M.midi.acc = {inputs:new Map([[1, {name:'Test Keys 49', state:'connected'}]])}; render();
+    has('the keyboard is named under the keys', txt('.midirow'), 'Test Keys 49');
+    const ns = () => A.tbDoc().track.notes || [];
+    S.keysStep = true; S.keysLen = 12; kst.at = 0;
+    send(0x90, 60, 100); eq('a key down: it sounds, held', M.midi.live.has(60), true);
+    eq('stopped: the note goes in at the cursor', JSON.stringify(ns()), '[[0,12,60,100]]');
+    send(0x90, 64, 80); eq('another key held with it: a chord, at the same place', JSON.stringify(ns().map(n => [n[0], n[2], n[3]])), '[[0,60,100],[0,64,80]]');
+    send(0x80, 60, 0); eq('a key up: its sound stops', M.midi.live.has(60), false); eq('the cursor waits for every key to be up', kst.at, 0);
+    send(0x90, 64, 0); eq('then moves on by the length (Move on)', kst.at, 12);
+    send(0xb0, 64, 127); send(0x90, 67, 90); send(0x80, 67, 0); eq('sustain pedal down: the key let go still sounds', M.midi.live.has(67), true);
+    send(0xb0, 64, 0); eq('pedal up: it stops', M.midi.live.has(67), false);
+    // ● Rec: played along with the song, placed by when it was heard
+    A.tbDoc().track.notes = []; kst.at = 0; const u0 = tbUndo.length;
+    click('[data-act="tbrec"]'); eq('● Rec on a keys track records MIDI (not the mic)', M.midi.rec && tbp.on, true);
+    has('the button says Stop', txt('.tbrec'), 'Stop');
+    const a = getAudio(), spt = 60 / TT().bpm / 24; tbp.passes = [{base:a.currentTime - 48 * spt - (a.outputLatency || 0) - mstLatS(TT()), tk0:0}]; tbp.spt = spt;
+    send(0x90, 62, 110); tbp.passes = [{base:a.currentTime - 60 * spt - (a.outputLatency || 0) - mstLatS(TT()), tk0:0}]; send(0x80, 62, 0);
+    const r = ns()[0]; eq('recorded where it was played: beat 3, a 16th and a half long', r && [Math.abs(r[0] - 48) <= 1, Math.abs(r[1] - 12) <= 1, r[2], r[3]].join(), 'true,true,62,110');
+    send(0x90, 65, 100); click('[data-act="tbrec"]'); eq('■ stops it', M.midi.rec || tbp.on, false);
+    eq('a key still held when it stops ends there', ns().filter(n => n[2] === 65).length, 1);
+    has('it says how many', txt('#toast'), '2 notes recorded');
+    eq('one undo step for the whole recording', tbUndo.length - u0, 1); click('[data-act="tbundo"]'); eq('undo takes it all back', ns().length, 0);
+    M.midi.acc = null; render(); has('not connected: a button to connect', txt('.midirow'), 'Connect a MIDI keyboard');
+    M.midi.acc = acc0; S.keysStep = false; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
   run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));

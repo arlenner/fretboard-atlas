@@ -1216,3 +1216,6 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .tlane.aimpdrop .tlbody{outline:2px dashed var(--accent); outline-offset:-2px}
 body.aimpdrag .tlist{outline:2px dashed color-mix(in srgb, var(--accent) 50%, transparent); outline-offset:2px; border-radius:10px}
 label.aimp{cursor:pointer}
+/* a MIDI keyboard */
+.pk.midi{box-shadow:inset 0 -6px 0 var(--accent)}
+.midichip{font-weight:650; font-size:13px; background:var(--surface-2); border:1px solid var(--line); border-radius:999px; padding:3px 10px}

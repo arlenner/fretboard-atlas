@@ -21,6 +21,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `shortcuts.js` | Studio keyboard shortcuts, and the list of them (?) |
 | `aimport.js` | Audio files onto audio tracks: picked, or dropped on the studio |
 | `groove.js` | A track's feel: swing and humanize as it plays; quantize for keys notes |
+| `midi.js` | A MIDI keyboard on keys tracks: played live, entered at the cursor, recorded |
 | `synth.js` | The built-in synth for keys tracks: presets and knobs |
 | `mixdown.js` | Finishing a song: the master's limiter and loudness meter, the recording delay, stems |
 | `main.js` | The main redraw, and events |

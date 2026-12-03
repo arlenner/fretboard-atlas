@@ -1,6 +1,6 @@
 /* Fretboard Atlas offline support: newest version from the network, the saved copy when there is no (or a very slow) connection */
-const CACHE = 'fretboard-atlas-20', PAGE = './';
-const APP = ['css/app.css', 'js/theory.js', 'js/state.js', 'js/audio.js', 'js/tab.js', 'js/arrange.js', 'js/neck.js', 'js/voicings.js', 'js/practice.js', 'js/mic.js', 'js/session.js', 'js/studio.js', 'js/record.js', 'js/clipedit.js', 'js/shortcuts.js', 'js/aimport.js', 'js/groove.js', 'js/synth.js', 'js/mixdown.js', 'js/main.js', 'js/sync.js'];      // the app's own files, kept for offline use (keep in step with index.html)
+const CACHE = 'fretboard-atlas-21', PAGE = './';
+const APP = ['css/app.css', 'js/theory.js', 'js/state.js', 'js/audio.js', 'js/tab.js', 'js/arrange.js', 'js/neck.js', 'js/voicings.js', 'js/practice.js', 'js/mic.js', 'js/session.js', 'js/studio.js', 'js/record.js', 'js/clipedit.js', 'js/shortcuts.js', 'js/aimport.js', 'js/groove.js', 'js/midi.js', 'js/synth.js', 'js/mixdown.js', 'js/main.js', 'js/sync.js'];      // the app's own files, kept for offline use (keep in step with index.html)
 self.addEventListener('install', e => {
   self.skipWaiting();
   e.waitUntil(caches.open(CACHE).then(c => c.addAll([PAGE, 'manifest.webmanifest', 'icon.svg', ...APP].map(u => new Request(u, {cache:'reload'})))));

@@ -1364,7 +1364,7 @@ function tbKeysHtml(T){
     ${tr.url || kst.plug ? tbWamHtml(T) : (tr.snd === "syn" ? synthHtml(tr) : "") + tbRepHtml(tr)}`;
 }
 function tbKeysPage(T, TT, list){
-  return `<div class="tbx">${tbTracksHtml(TT)}${tbKeysHtml(T)}${feelHtml(TT)}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
+  return `<div class="tbx">${tbTracksHtml(TT)}${tbKeysHtml(T)}${midiHtml()}${feelHtml(TT)}${tbMixHtml(TT)}${tbFxHtml(TT)}${tbExpHtml(TT)}
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
 }
 /* a key tapped: the note in at the cursor (the same note there again takes it out) */
@@ -1422,8 +1422,8 @@ function keysPaint(tick){
   if (box.dataset.on === key) return; box.dataset.on = key; box.querySelectorAll('.pk.playing').forEach(x => x.classList.remove('playing')); on.forEach(p => { const x = box.querySelector(`[data-pk="${p}"]`); if (x) x.classList.add('playing'); });
 }
 function tbRecBtn(){
-  let r = null; try { r = rec; } catch (e) {} const mine = !!r && (r.owned === 'tab' || r.owned === 'track'), onto = (tbDoc() || {}).kind === 'audio';
-  return `<button type="button" class="chip tbrec${mine ? ' sel' : ''}" data-act="tbrec" aria-pressed="${mine}" title="${mine ? 'Stop recording' : onto ? 'Record onto this audio track, from the cursor' : 'Record yourself over the tab, with all its tracks. The take goes in Practice, Takes.'}"${r && !mine ? ' disabled' : ''}>${mine ? '■ <span data-rec-time>0:00</span>' : '● <span class="tl">Rec</span>'}</button>`;
+  let r = null; try { r = rec; } catch (e) {} const mine = (!!r && (r.owned === 'tab' || r.owned === 'track')) || midi.rec, onto = (tbDoc() || {}).kind === 'audio' || ((tbDoc() || {}).kind === 'keys' && midiIns().length > 0);
+  return `<button type="button" class="chip tbrec${mine ? ' sel' : ''}" data-act="tbrec" aria-pressed="${mine}" title="${mine ? 'Stop recording' : onto ? ((tbDoc() || {}).kind === 'keys' ? 'Record what you play on the MIDI keyboard, from the cursor' : 'Record onto this audio track, from the cursor') : 'Record yourself over the tab, with all its tracks. The take goes in Practice, Takes.'}"${r && !mine ? ' disabled' : ''}>${mine ? (midi.rec ? '■ <span class="tl">Stop</span>' : '■ <span data-rec-time>0:00</span>') : '● <span class="tl">Rec</span>'}</button>`;
 }
 let tbc = {c:0, s:5}, tbUndo = [], tbRedo = [], tbDelArm = null, tbNum = null;     // the cursor (column, string), undo, a delete waiting for its second tap, a number being typed
 function tbOpen(id){ tbLast = null; tbSel = null; mstOn = false; state.tabCur = id; state.tabTrack = 0; const T = tbDoc(); tbc = {c:T ? T.cols.length : 0, s:5}; tbUndo = []; tbRedo = []; tbNum = null; if (tbp.on) tbStop(true); }
@@ -1733,6 +1733,7 @@ function tbParse(txt){
 const tbp = {on:false, srcs:[], events:[], timer:0, raf:0, lit:[], k:-1};
 function tbStop(quiet){
   let rk = null; try { rk = rec; } catch (e) {} if (rk && rk.owned === 'track' && tbp.on) { takeStop(); return; }      // stopping the tab stops a recording onto a track
+  if (tbp.on && typeof midiRecEnd === 'function') midiRecEnd();      // a MIDI recording ends with the song (before the clock stops)
   if (tbp.mix) { mixKill(tbp.mix); Object.values(tbp.mix).forEach(m => { try { m.g.disconnect(); } catch (e) {} }); } tbp.mix = {}; loudOff(); if (tbp.on) wamHush(); Object.values(wamI).forEach(W => { W.dest = null; });
   clearTimeout(tbp.timer); cancelAnimationFrame(tbp.raf); arrMeters(false);
   tbp.srcs.forEach(s => { try { s.stop(); } catch (e) {} });
@@ -2298,6 +2299,7 @@ function handleTab(act, b){
     case 'tbfcrash': { const F = tbFillCfg(); F.crash = !F.crash; break; }
     case 'tbfill': tbFill(); break;
     case 'tbrec': { let r0 = null; try { r0 = rec; } catch (e) {} if (r0) { takeStop(); return true; }
+      if (tbDoc().kind === 'keys' && (midi.rec || midiIns().length)) { if (midi.rec) tbStop(); else midiRecStart(); return true; }      // a keys track with a MIDI keyboard: record what's played
       const arm = armOf(tbTab()); if (arm && (tbTrack(tbTab()) || {}).id !== arm) { tbGoTrack(arm); render(); }      // an armed track: the recording goes onto it
       takeStart(tbDoc().kind === 'audio' ? 'track' : 'tab'); return true; }
     case 'tbarm': armToggle(+v); return true;      // (it opens the input, and draws when it has)
@@ -2322,6 +2324,7 @@ function handleTab(act, b){
     case 'tbfeel': feelSet(tbTab(), (tbTrack(tbTab()) || {id:0}).id, b.dataset.e, +v); if (tbp.on && !tbp.rec) tbStart(0); break;
     case 'tbquant': keysQuantize(+v); break;
     case 'tbkeys': kbHelp(); return true;
+    case 'tbmidion': midiConnect(); return true;
     case 'tbclick': state.tabClick = !state.tabClick; if (tbp.on) tbStart(0); break;
     case 'tbcount': state.tabCount = !state.tabCount; break;
     case 'tbdur': tbSetDur(+v, tbCurDur().m); break;
