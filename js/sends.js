@@ -5,12 +5,14 @@
    One of the app's scripts, loaded in order by index.html; they share one scope (see js/README.md). */
 "use strict";
 
-const RET_SIZES = [[1.2, 'Room'], [2.4, 'Hall'], [4, 'Big']], RET_SYNC = [['8', '1/8'], ['8d', '1/8 dotted'], ['4', '1/4'], ['4t', '1/4 triplet']], RET_FB = [[0.2, 'Once or twice'], [0.4, 'A few'], [0.6, 'Long']];
-const retOf = T => { const r = T.ret || {}; return {r:Object.assign({size:2.4, vol:0.8}, r.r || {}), d:Object.assign({sync:'8d', fb:0.4, vol:0.7}, r.d || {})}; };
+const Sends = (() => {
+
+const SIZES = [[1.2, 'Room'], [2.4, 'Hall'], [4, 'Big']], SYNC = [['8', '1/8'], ['8d', '1/8 dotted'], ['4', '1/4'], ['4t', '1/4 triplet']], FB = [[0.2, 'Once or twice'], [0.4, 'A few'], [0.6, 'Long']];
+const settings = T => { const r = T.ret || {}; return {r:Object.assign({size:2.4, vol:0.8}, r.r || {}), d:Object.assign({sync:'8d', fb:0.4, vol:0.7}, r.d || {})}; };
 /* a return, built once a play: its input (what the sends go into), its effect (all wet), its level; into the Master */
-function retIn(a, S, T, key, master){
+function returnIn(a, S, T, key, master){
   S.ret = S.ret || {}; if (S.ret[key]) return S.ret[key].in;
-  const R = retOf(T)[key], inp = a.createGain(), g = a.createGain(), node = {p:{}, slots:[]};
+  const R = settings(T)[key], inp = a.createGain(), g = a.createGain(), node = {p:{}, slots:[]};
   if (key === 'r') {
     const hp = a.createBiquadFilter(), cv = a.createConvolver(); hp.type = 'highpass'; hp.frequency.value = 180;      // no mud: the lows stay dry
     cv.buffer = revIR(a, R.size); inp.connect(hp); hp.connect(cv); cv.connect(g); node.cv = cv;
@@ -23,28 +25,30 @@ function retIn(a, S, T, key, master){
   S.ret[key] = {in:inp, g, node}; return inp;
 }
 /* a track's sends, from after its fader (none for the Master, or a stem) */
-function sendsWire(a, S, T, L, g, master){
+function wire(a, S, T, L, g, master){
   if (S.dry || L.id < 0 || !tbLanes(T).some(x => x.sends)) return null;      // (nothing sends: no reverb running for nothing)
   const s = L.sends || {}, out = {};
-  ['r', 'd'].forEach(k => { const sg = a.createGain(); sg.gain.value = s[k] || 0; g.connect(sg); sg.connect(retIn(a, S, T, k, master)); out[k] = sg; });
+  ['r', 'd'].forEach(k => { const sg = a.createGain(); sg.gain.value = s[k] || 0; g.connect(sg); sg.connect(returnIn(a, S, T, k, master)); out[k] = sg; });
   return out;
 }
 /* while it plays: sends and return levels follow the sliders (the first send of all: played again, with the returns) */
-function sendsLive(T, mix){
+function live(T, mix){
   if (tbp.on && !tbp.rec && mix === tbp.mix && !tbp.ret && tbLanes(T).some(x => x.sends)) { tbStart(0); return; }
   tbLanes(T).forEach(L => { const m = mix[L.id]; if (m && m.sends) ['r', 'd'].forEach(k => { m.sends[k].gain.value = (L.sends || {})[k] || 0; }); });
-  const R = retOf(T), ret = tbp.ret || {}; ['r', 'd'].forEach(k => { if (ret[k]) ret[k].g.gain.value = R[k].vol; });
+  const R = settings(T), ret = tbp.ret || {}; ['r', 'd'].forEach(k => { if (ret[k]) ret[k].g.gain.value = R[k].vol; });
 }
 /* the mixer's rows for the returns */
-function retHtml(T){
-  const R = retOf(T), seg = (act, list, cur) => `<div class="seg wrapseg">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
+function html(T){
+  const R = settings(T), seg = (act, list, cur) => `<div class="seg wrapseg">${list.map(([v, t]) => `<button type="button" data-act="${act}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
   const lvl = (id, v, name) => `<label class="mixs"><small>Level</small><input type="range" min="0" max="150" step="1" value="${Math.round(v * 100)}" data-mix="${id}" data-p="vol" aria-label="${name} level"></label>`;
   return `<div class="retbox"><span class="rl">Shared returns · every track’s Rev and Dly send here</span>
-    <div class="row retrow"><b class="mixmn">Reverb</b>${seg('tbretr', RET_SIZES, R.r.size)}${lvl(-2, R.r.vol, 'Reverb return')}</div>
-    <div class="row retrow"><b class="mixmn">Delay</b>${seg('tbretd', RET_SYNC, R.d.sync)}${seg('tbretf', RET_FB, R.d.fb)}${lvl(-3, R.d.vol, 'Delay return')}</div></div>`;
+    <div class="row retrow"><b class="mixmn">Reverb</b>${seg('tbretr', SIZES, R.r.size)}${lvl(-2, R.r.vol, 'Reverb return')}</div>
+    <div class="row retrow"><b class="mixmn">Delay</b>${seg('tbretd', SYNC, R.d.sync)}${seg('tbretf', FB, R.d.fb)}${lvl(-3, R.d.vol, 'Delay return')}</div></div>`;
 }
-function retSet(k, p, v){
-  tbEditTab(T => { const R = retOf(T); R[k][p] = v; T.ret = retClean(R) || undefined; if (!T.ret) delete T.ret; });
+function set(k, p, v){
+  tbEditTab(T => { const R = settings(T); R[k][p] = v; T.ret = retClean(R) || undefined; if (!T.ret) delete T.ret; });
   if (tbp.on && !tbp.rec) tbStart(0);      // a new room: built again
 }
-if (window.fretboardAtlas) window.fretboardAtlas.sends = {retOf, retIn, sendsWire};
+return {settings, wire, live, html, set};
+})();
+if (window.fretboardAtlas) window.fretboardAtlas.sends = Sends;
