@@ -105,9 +105,9 @@ function tbCleanNClips(x){
 function tbClean(t){
   if (!t || typeof t !== 'object' || !(Array.isArray(t.cols) || Array.isArray(t.gclips))) return null;
   const ids = new Set(), tracks = (Array.isArray(t.tracks) ? t.tracks : []).filter(x => x && TB_KINDS[x.kind] && num(x.id, 1, 9e15, 0) && !ids.has(x.id) && ids.add(x.id)).slice(0, 31)
-    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}, x.kind !== 'audio' && feelClean(x.feel) ? {feel:feelClean(x.feel)} : {}, sendsClean(x.sends) ? {sends:sendsClean(x.sends)} : {}));
+    .map(x => Object.assign({id:x.id, kind:x.kind, name:String(x.name || TB_KINDS[x.kind]).slice(0, 30)}, x.kind === 'audio' ? {cols:[], clips:tbCleanClips(x.clips)} : {clips:tbCleanNClips(x)}, x.kind === 'keys' ? Object.assign({}, ['piano', 'ep', 'organ', 'synth', 'pad', 'syn'].includes(x.snd) ? {snd:x.snd} : {}, x.snd === 'syn' && synClean(x.syn) ? {syn:synClean(x.syn)} : {}) : {}, x.kind === 'wam' || x.kind === 'keys' ? Object.assign({}, wamOk(x.url) ? {url:x.url} : {}, typeof x.plug === 'string' && x.plug ? {plug:x.plug.slice(0, 60)} : {}, typeof x.wst === 'string' && x.wst.length <= 100000 ? {wst:x.wst} : {}) : {}, (x.kind === 'wam' || x.kind === 'gtr') && x.rep === 'bass' ? {rep:'bass'} : {}, x.kind === 'gtr' && GSND[x.snd] && !!GSND[x.snd].bass === (x.rep === 'bass') ? {snd:x.snd} : {}, x.mute === true ? {mute:true} : {}, x.solo === true ? {solo:true} : {}, tbVolOk(x.vol) ? {vol:x.vol} : {}, tbPanOk(x.pan) ? {pan:x.pan} : {}, fxClean(x.fx) ? {fx:fxClean(x.fx)} : {}, envClean(x.env) ? {env:envClean(x.env)} : {}, typeof x.kit === 'string' && /^(k\d{1,15}|@[a-z0-9]{1,12})$/.test(x.kit) ? {kit:x.kit} : {}, x.kind !== 'audio' && feelClean(x.feel) ? {feel:feelClean(x.feel)} : {}, sendsClean(x.sends) ? {sends:sendsClean(x.sends)} : {}, num(x.grp, 1, 99, 0) ? {grp:x.grp} : {}));
   return tbLive(Object.assign({id:num(t.id, 1, 9e15, 0) || Date.now(), name:String(t.name || 'Untitled tab').slice(0, 60), bpm:num(t.bpm, 30, 300, 90), beats:num(t.beats, 1, 12, 4), gclips:tbCleanNClips({kind:'gtr', clips:t.gclips, cols:t.cols, at:t.gat})},
-    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 32)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, feelClean(t.gfeel) ? {gfeel:feelClean(t.gfeel)} : {}, sendsClean(t.gsends) ? {gsends:sendsClean(t.gsends)} : {}, retClean(t.ret) ? {ret:retClean(t.ret)} : {}, tracks.length ? {tracks} : {},
+    t.gmute === true ? {gmute:true} : {}, t.gsolo === true ? {gsolo:true} : {}, Array.isArray(t.order) && t.order.length && t.order.every(x => num(x, 1, 9e15, 0)) ? {order:t.order.slice(0, 32)} : {}, tbVolOk(t.gvol) ? {gvol:t.gvol} : {}, GSND[t.gsnd] && !GSND[t.gsnd].bass ? {gsnd:t.gsnd} : {}, tbPanOk(t.gpan) ? {gpan:t.gpan} : {}, fxClean(t.gfx) ? {gfx:fxClean(t.gfx)} : {}, envClean(t.genv) ? {genv:envClean(t.genv)} : {}, regClean(t.reg) ? {reg:regClean(t.reg)} : {}, feelClean(t.gfeel) ? {gfeel:feelClean(t.gfeel)} : {}, sendsClean(t.gsends) ? {gsends:sendsClean(t.gsends)} : {}, retClean(t.ret) ? {ret:retClean(t.ret)} : {}, groupsClean(t.groups) ? {groups:groupsClean(t.groups)} : {}, num(t.ggrp, 1, 99, 0) ? {ggrp:t.ggrp} : {}, tracks.length ? {tracks} : {},
     t.mfx && typeof t.mfx === 'object' ? {mfx:fxClean(t.mfx) || {chain:[]}} : {}, envClean(t.menv) ? {menv:envClean(t.menv)} : {}, tbVolOk(t.mvol) ? {mvol:t.mvol} : {}));      // the master: kept even with nothing on it (or the limiter would come back)
 }
 let tabs = [];
@@ -138,8 +138,8 @@ function tbDoc(){
   tbVw = {T, tr, c, v}; return v;
 }
 /* every track as a lane to play: the tab's own guitar (id 0) first. Mixer: vol 0-1.5, pan -1..1, mute, solo. */
-const tbLanes = T => (tbLive(T), [Object.assign({id:0, kind:'gtr', name:'Guitar', snd:T.gsnd, mute:!!T.gmute, solo:!!T.gsolo, vol:T.gvol == null ? 1 : T.gvol, pan:T.gpan || 0, fx:T.gfx, env:T.genv, feel:T.gfeel, sends:T.gsends, clips:T.gclips || []}, tbMerge('gtr', T.gclips))].concat((T.tracks || []).map(x => x.kind === 'audio' ? Object.assign({vol:1, pan:0}, x) : Object.assign({vol:1, pan:0}, x, tbMerge(x.kind, x.clips)))));      // a track's clips, as one stream
-const tbHeard = (T, L) => !L.mute && (!tbLanes(T).some(x => x.solo) || L.solo);      // with any track soloed, only those
+const tbLanes = T => (tbLive(T), [Object.assign({id:0, kind:'gtr', name:'Guitar', snd:T.gsnd, mute:!!T.gmute, solo:!!T.gsolo, vol:T.gvol == null ? 1 : T.gvol, pan:T.gpan || 0, fx:T.gfx, env:T.genv, feel:T.gfeel, sends:T.gsends, grp:T.ggrp, clips:T.gclips || []}, tbMerge('gtr', T.gclips))].concat((T.tracks || []).map(x => x.kind === 'audio' ? Object.assign({vol:1, pan:0}, x) : Object.assign({vol:1, pan:0}, x, tbMerge(x.kind, x.clips)))));      // a track's clips, as one stream
+const tbHeard = (T, L) => { const so = x => x.solo || !!(tgOf(T, x) || {}).solo, g = tgOf(T, L); return !L.mute && !(g && g.mute) && (!tbLanes(T).some(so) || so(L)); };      // with a group: its mute and solo too      // with any track soloed, only those
 /* is there anything to play, from this tick on (in a track that's heard)? */
 const tbHas = (T, tick) => !!T && tbLanes(T).some(L => { if (!tbHeard(T, L)) return false; if (L.kind === 'audio') return (L.clips || []).length > 0; if (L.kind === 'keys') return (L.notes || []).some(n => n[0] + (L.at || 0) >= tick); const st = tbStarts(L), o = L.at || 0; return L.cols.some((c, k) => c.n.length && st[k] + o >= tick); });
 /* a lane's mixer settings, read and written the same way for the tab's own guitar and the other tracks */
@@ -226,7 +226,7 @@ function tbMixHtml(T){
     ${L.kind === 'master' ? '' : ['r', 'd'].map(k => `<label class="mixs mixsend"><small>${k === 'r' ? 'Rev' : 'Dly'}</small><input type="range" min="0" max="100" step="1" value="${Math.round(((L.sends || {})[k] || 0) * 100)}" data-mix="${L.id}" data-p="s${k}" aria-label="${esc(L.name)} send to the shared ${k === 'r' ? 'reverb' : 'delay'}"></label>`).join('')}</div>`).join('');
   const M = tbMst(T), mrow = `<div class="row nw mixrow mixmst"><b class="mixmn">Master</b><button type="button" class="btn${mstOn ? ' sel' : ''}" data-act="tbmst" data-v="${mstOn ? 0 : 1}" aria-pressed="${mstOn}" title="The Master’s effects and envelopes">${esc(fxOf(M).chain.filter(P => P.on).map(fxName).join(', ') || 'Effects')}</button>
     <label class="mixs"><small>Vol</small><input type="range" min="0" max="150" step="1" value="${Math.round(M.vol * 100)}" data-mix="-1" data-p="vol" aria-label="Master volume"></label></div>`;
-  return fold('tbmix', 'Mixer', `${tbLanes(T).length} track${tbLanes(T).length === 1 ? '' : 's'}`, rows + mrow + retHtml(T) + '<span class="hint tip">Volume, pan and the Rev and Dly sends change while it plays. A double tap on a slider puts it back in the middle. Every track goes through the Master: its limiter keeps the song from clipping (tap it for its settings).</span>');
+  return fold('tbmix', 'Mixer', `${tbLanes(T).length} track${tbLanes(T).length === 1 ? '' : 's'}`, rows + mrow + tgHtml(T) + retHtml(T) + '<span class="hint tip">Volume, pan and the Rev and Dly sends change while it plays. A double tap on a slider puts it back in the middle. Every track goes through the Master: its limiter keeps the song from clipping (tap it for its settings).</span>');
 }
 /* beats to start from: one bar at the cursor, built a beat at a time so it fits any number of beats */
 const TB_BEATS = {
@@ -594,6 +594,8 @@ function retClean(R){
   const rr = Object.assign({}, [1.2, 4].includes(r.size) ? {size:r.size} : {}, lv(r.vol, 0.8) ? {vol:r.vol} : {}), dd = Object.assign({}, ['8', '4', '4t'].includes(d.sync) ? {sync:d.sync} : {}, [0.2, 0.6].includes(d.fb) ? {fb:d.fb} : {}, lv(d.vol, 0.7) ? {vol:d.vol} : {});
   if (Object.keys(rr).length) o.r = rr; if (Object.keys(dd).length) o.d = dd; return Object.keys(o).length ? o : null;
 }
+/* track groups (groups.js), cleaned here: saved tabs are read before that file loads */
+function groupsClean(gs){ if (!Array.isArray(gs)) return null; const ids = new Set(), out = gs.filter(g => g && num(g.id, 1, 99, 0) && !ids.has(g.id) && ids.add(g.id)).slice(0, 8).map(g => Object.assign({id:g.id, name:String(g.name || 'Group').slice(0, 20)}, tbVolOk(g.vol) ? {vol:g.vol} : {}, g.mute === true ? {mute:true} : {}, g.solo === true ? {solo:true} : {})); return out.length ? out : null; }
 function tbVolOk(v){ return typeof v === 'number' && v >= 0 && v <= 1.5 && v !== 1; }
 function tbPanOk(v){ return typeof v === 'number' && v >= -1 && v <= 1 && v !== 0; }
 /* a recording onto an audio track, just finished: it goes in at the tick it started from, lined up by the mic's delay */
@@ -649,7 +651,7 @@ function tbAudioPage(T, TT, list){
     ${fold('tblist', 'Your tabs', tabs.length, `<div class="phfavs">${list}</div><div class="row"><button type="button" class="btn" data-act="tbnew">＋ New tab</button></div>`)}</div>`;
 }
 /* moving the mixer's sliders: saved, and heard at once if the tab is playing */
-function tbMixLive(){ const T = tbTab(); if (!T || !tbp.mix) return; tbLanes(T).concat([tbMst(T)]).forEach(L => { const m = tbp.mix[L.id]; if (!m) return; m.g.gain.value = L.vol; if (m.p) m.p.pan.value = L.pan; }); sendsLive(T, tbp.mix); }
+function tbMixLive(){ const T = tbTab(); if (!T || !tbp.mix) return; tbLanes(T).concat([tbMst(T)]).forEach(L => { const m = tbp.mix[L.id]; if (!m) return; m.g.gain.value = L.vol * tgVol(T, L); if (m.p) m.p.pan.value = L.pan; }); sendsLive(T, tbp.mix); }
 document.addEventListener('input', e => { const el = e.target; if (!el.dataset || el.dataset.mix == null) return; const T = tbTab(); if (!T) return; tbMixSet(T, +el.dataset.mix, el.dataset.p, +el.value / 100); tbMixLive(); storeTabs(); });
 document.addEventListener('dblclick', e => { const el = e.target; if (!el.dataset || el.dataset.mix == null) return; el.value = el.dataset.p === 'vol' ? 100 : 0; el.dispatchEvent(new Event('input', {bubbles:true})); });
 document.addEventListener('change', e => { const el = e.target; if (!el.classList || !el.classList.contains('trname')) return; const T = tbTab(), tr = T && (T.tracks || []).find(x => x.id === +el.dataset.tr); if (!tr) return; tr.name = el.value.trim().slice(0, 30) || tr.name; storeTabs(); render(); });
@@ -1846,7 +1848,7 @@ function tbEngine(a, M, S){
       else if (P.k === 'lim') { const l = limNode(a, P); n.connect(l.inp); n = l.out; o.lim = l; }      // the limiter (the master's)
     });
     // then its fader and pan, into the master (the master itself, and a stem, straight out)
-    const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null, to = L.id === -1 || S.dry ? M : out(tbMst(T), T); g.gain.value = L.vol; n.connect(g); const sends = sendsWire(a, S, T, L, g, to);      // to the shared reverb and delay (sends.js)
+    const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null, to = L.id === -1 || S.dry ? M : out(tbMst(T), T); g.gain.value = L.vol * tgVol(T, L); n.connect(g); const sends = sendsWire(a, S, T, L, g, to);      // to the shared reverb and delay (sends.js)
     if (p) { p.pan.value = L.pan; g.connect(p); p.connect(to); } else g.connect(to);
     const live = typeof OfflineAudioContext === 'undefined' || !(a instanceof OfflineAudioContext);
     let an = null; if (live) { an = a.createAnalyser(); an.fftSize = 512; (p || g).connect(an); }      // its level, for the meter (live only)
@@ -2337,6 +2339,7 @@ function handleTab(act, b){
     case 'tbkeys': kbHelp(); return true;
     case 'tbmidion': midiConnect(); return true;
     case 'tbretr': retSet('r', 'size', +v); break;
+    case 'tbgrpnew': case 'tbgrpdel': case 'tbgrpmute': case 'tbgrpsolo': case 'tbgrpin': tgAct(act, v, b); break;
     case 'tbretd': retSet('d', 'sync', v); break;
     case 'tbretf': retSet('d', 'fb', +v); break;
     case 'tbclick': state.tabClick = !state.tabClick; if (tbp.on) tbStart(0); break;

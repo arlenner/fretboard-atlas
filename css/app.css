@@ -1223,3 +1223,8 @@ label.aimp{cursor:pointer}
 .retbox{display:grid; gap:6px; border-top:1px solid var(--line); padding-top:8px; margin-top:4px}
 .retrow{flex-wrap:wrap; gap:6px 10px; align-items:center}
 .mixsend input{width:64px}
+/* track groups, in the mixer */
+.grpbox{display:grid; gap:6px; border-top:1px solid var(--line); padding-top:8px; margin-top:4px}
+.grprow{display:grid; gap:4px; background:var(--surface-2); border-radius:10px; padding:6px 8px}
+.grpmem{gap:4px; flex-wrap:wrap; align-items:center}
+.grpmem .chip{font-size:12px; padding:3px 9px}

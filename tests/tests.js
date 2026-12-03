@@ -3452,6 +3452,31 @@
     click('[data-act="tbundo"]'); eq('undo works on the returns', TT().ret.d.fb, undefined);
     A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
+  run('track groups', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab();
+    tab('tab'); click('[data-act="tbnew"]'); cell(1, 3);
+    click('[data-act="tbaddtrack"][data-v="drums"]'); click('[data-act="tbaddtrack"][data-v="drums"]'); click('[data-act="tbaddtrack"][data-v="keys"]');
+    const [d1, d2, k1] = TT().tracks; [d1, d2].forEach(d => { d.clips[0].cols = [{d:24, n:[{s:1}]}]; }); k1.clips[0].notes = [[0, 24, 60, 100]];
+    click('[data-act="tbgrpnew"]'); const g = TT().groups[0];
+    eq('＋ Group: named after the tracks it’s likely for', g.name, 'Drums');
+    click(`[data-act="tbgrpin"][data-v="${g.id}"][data-e="${d1.id}"]`); click(`[data-act="tbgrpin"][data-v="${g.id}"][data-e="${d2.id}"]`);
+    eq('tap tracks to put them in it', [d1.grp, d2.grp, k1.grp].join(), `${g.id},${g.id},`);
+    const play = () => { const o = new OfflineAudioContext(2, 441, 44100), Sx = {srcs:[], mix:{}, dr:0, au:0}; A.tbEngine(o, o.destination, Sx).pass(TT(), null, 0, t => t * 0.002, 0.002, 96, {}); return Sx; };
+    const el = q(`[data-gvol="${g.id}"]`); el.value = 50; el.dispatchEvent(new Event('input', {bubbles:true}));
+    d1.vol = 0.8; let Sx = play();
+    eq('the group’s fader scales its tracks’ own', [Sx.mix[d1.id].g.gain.value, Sx.mix[d2.id].g.gain.value, Sx.mix[k1.id].g.gain.value].map(v => +v.toFixed(2)).join(), '0.4,0.5,1');
+    tbp.mix = Sx.mix; el.value = 100; el.dispatchEvent(new Event('input', {bubbles:true})); eq('and moves them while it plays', +Sx.mix[d1.id].g.gain.value.toFixed(2), 0.8); tbp.mix = {};
+    click(`[data-act="tbgrpmute"][data-v="${g.id}"]`); Sx = play(); eq('group mute: none of its tracks play', Object.keys(Sx.mix).map(Number).filter(id => id === d1.id || id === d2.id).length, 0);
+    click(`[data-act="tbgrpmute"][data-v="${g.id}"]`); click(`[data-act="tbgrpsolo"][data-v="${g.id}"]`); Sx = play();
+    eq('group solo: only its tracks play', Object.keys(Sx.mix).map(Number).filter(id => id >= 0).sort().join(), [d1.id, d2.id].sort().join());
+    click(`[data-act="tbgrpsolo"][data-v="${g.id}"]`);
+    click(`[data-act="tbgrpin"][data-v="${g.id}"][data-e="0"]`); eq('the tab’s own guitar can be in one', TT().ggrp, g.id);
+    const C = A.tbClean(JSON.parse(JSON.stringify(TT())));
+    eq('kept when saved', JSON.stringify(C.groups) + ' ' + C.tracks.map(x => x.grp || '-').join() + ' ' + C.ggrp, `[{"id":${g.id},"name":"Drums"}] ${g.id},${g.id},- ${g.id}`);
+    eq('what isn’t a group isn’t kept', JSON.stringify(A.tbClean({cols:[], groups:[{id:0}, {id:2, name:'x'.repeat(40), vol:7, mute:1}]}).groups), '[{"id":2,"name":"xxxxxxxxxxxxxxxxxxxx"}]');
+    click(`[data-act="tbgrpdel"][data-v="${g.id}"]`); eq('✕: the group goes, its tracks stay, out of it', [TT().groups, d1.grp, TT().tracks.length].join(), ',,3');
+    A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+  });
   run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
     let a0 = getAudio(); tap(); eq('a working engine is kept', ac, a0);
