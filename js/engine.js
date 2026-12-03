@@ -219,7 +219,7 @@ function tbStart(from, opt){
     for (const e of tbp.events) if (e.t <= now + 0.01) cur = e;
     if (tbp.spt) { const P = tbp.passes.filter(p => p.base <= now).pop() || {base:tbp.base, tk0:tbp.tk0}, tk = P.tk0 + (now - P.base) / tbp.spt, on = now >= tbp.base,      /* (the pass playing: a loop goes back) */ ph = document.getElementById('tbaudph'), lp = document.getElementById('tlph'), sq = document.getElementById('seqgrid');      // the playheads: audio track, tracklist, steps
       if (ph) { ph.hidden = !on; ph.style.left = (tk * 1.25) + 'px'; } if (lp) { lp.hidden = !on; lp.style.left = (tk * TL_PX) + 'px'; } if (sq) seqPaint(on ? tk : -1); keysPaint(on ? tk : -1);
-        { const pe = document.getElementById('tbpos'); if (pe && on) pe.textContent = arrPos(Math.max(0, Math.floor(tk))); } arrMeters(true); }      // where it is; how loud each track is
+        { const pe = document.getElementById('tbpos'); if (pe && on) pe.textContent = Sections.where(Math.max(0, Math.floor(tk))); } arrMeters(true); }      // where it is; how loud each track is
     const k = cur ? cur.k : -1, col = k >= 0 ? document.querySelector(`.tbc[data-c="${k}"]`) : null;
     if (k !== tbp.k || (col && !col.classList.contains('on')) || tbp.lit.some(e => !e.isConnected)) {
       tbp.k = k; document.querySelectorAll('.tbc.on').forEach(e => { if (e !== col) e.classList.remove('on'); });

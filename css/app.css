@@ -1228,3 +1228,23 @@ label.aimp{cursor:pointer}
 .grprow{display:grid; gap:4px; background:var(--surface-2); border-radius:10px; padding:6px 8px}
 .grpmem{gap:4px; flex-wrap:wrap; align-items:center}
 .grpmem .chip{font-size:12px; padding:3px 9px}
+/* song sections: a row of named blocks over the tracks (a colour by name), a line at each edge down the lanes, the picked one's tools */
+.sc0{--sc:#8a8f98} .sc1{--sc:#3f8fe0} .sc2{--sc:#23a39b} .sc3{--sc:#e8873a} .sc4{--sc:#9b6ee0} .sc5{--sc:#d65a5a} .sc6{--sc:#3fae6a}
+.tlsecrow .tlhead{justify-content:space-between}
+.tlsecrow .tlhead .chip{font-size:11px; padding:2px 8px}
+.tlsecs{position:relative; height:26px; flex:none}
+.secblk{position:absolute; top:3px; bottom:3px; display:flex; align-items:center; min-width:0; padding:0 10px; border:0; border-left:3px solid var(--sc); border-radius:4px; background:color-mix(in srgb, var(--sc) 24%, var(--surface)); color:var(--ink); font-family:inherit; font-size:11px; font-weight:600; line-height:1; text-align:left; cursor:grab; touch-action:pan-y; overflow:hidden}
+.secblk span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; pointer-events:none}
+.secblk.sel{box-shadow:inset 0 0 0 2px var(--sc); background:color-mix(in srgb, var(--sc) 38%, var(--surface))}
+.secblk.drag{opacity:.75; z-index:4; cursor:grabbing}
+.secblk:focus-visible{outline:2px solid var(--accent); outline-offset:1px}
+.secg{position:absolute; top:0; bottom:0; width:8px; left:0; cursor:ew-resize; touch-action:none}
+.secg.r{left:auto; right:0}
+.secdrop{position:absolute; top:0; bottom:0; width:3px; margin-left:-1px; background:var(--ink); border-radius:2px; pointer-events:none; z-index:5}
+.secln{position:absolute; top:0; bottom:0; width:0; border-left:1px dashed color-mix(in srgb, var(--ink) 30%, transparent); pointer-events:none; z-index:1}
+.secbar{display:grid; gap:6px; margin-top:6px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--surface)}
+.secbar .row{gap:6px}
+.secbar .secname{max-width:180px}
+.secsw{width:12px; height:12px; border-radius:3px; background:var(--sc); flex:none}
+.secnames .chip{font-size:11px; padding:2px 8px}
+.tlist + .hint{display:block; margin-top:4px}

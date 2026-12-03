@@ -22,7 +22,7 @@ function arrHead(T, L){
 /* ---- the transport's own controls: Song (every track) or This track (only the one being written); where it is ---- */
 function arrTransport(){
   const T = tbTab(); if (!T) return '';
-  return `${arrOnly("tbonly")}<span class="tbpos" id="tbpos" title="Bar and beat">${arrPos(tbPosTick())}</span>${regTransport()}<button type="button" class="ib kbbtn" data-act="tbkeys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">⌨</button>`;
+  return `${arrOnly("tbonly")}<span class="tbpos" id="tbpos" title="Section, bar and beat">${esc(Sections.where(tbPosTick()))}</span>${regTransport()}<button type="button" class="ib kbbtn" data-act="tbkeys" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">⌨</button>`;
 }
 /* Song or Track (in the transport; on a phone, by the tracks, where there is room) */
 function arrOnly(cls){

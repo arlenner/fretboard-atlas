@@ -26,6 +26,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `midi.js` | A MIDI keyboard on keys tracks: played live, entered at the cursor, recorded |
 | `sends.js` | `Sends`: the shared reverb and delay returns, and each track's sends to them |
 | `groups.js` | `Groups`: track groups: one fader, mute and solo for several tracks |
+| `sections.js` | `Sections`: song sections (Verse, Chorus): marked over the tracks; jump, loop, duplicate, move, delete, add bars |
 | `synth.js` | The built-in synth for keys tracks: presets and knobs |
 | `mixdown.js` | Finishing a song: the master's limiter and loudness meter, the recording delay, stems |
 | `main.js` | The main redraw, and events |

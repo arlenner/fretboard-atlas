@@ -3477,6 +3477,56 @@
     click(`[data-act="tbgrpdel"][data-v="${g.id}"]`); eq('✕: the group goes, its tracks stay, out of it', [TT().groups, d1.grp, TT().tracks.length].join(), ',,3');
     A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
   });
+  run('song sections', () => {
+    const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab(), X = Sections;
+    tab('tab'); click('[data-act="tbnew"]'); cell(1, 3);
+    TT().gclips[0].cols = [1, 2, 3, 4].map(f => ({d:96, n:[{s:5, f}]}));      // a bar each: frets 1 2 3 4
+    click('[data-act="tbaddtrack"][data-v="keys"]'); const kt = TT().tracks[0];
+    kt.clips[0].notes = [[0, 96, 60, 100], [96, 96, 62, 100], [150, 100, 70, 100], [192, 96, 64, 100], [288, 96, 65, 100]];      // (70 rings over bar 3's line)
+    TT().genv = {vol:[[0, 1], [384, 0.5]]}; S.tabView = 'list'; render();      // (the tracklist)
+    const fr = () => tbMerge('gtr', TT().gclips).cols.map(c => c.n.length ? c.n[0].f : '-').join('');
+    const kn = () => tbMerge('keys', TT().tracks[0].clips).notes.map(n => n[0] + ':' + n[2]).join(' ');
+    const secs = () => (TT().secs || []).map(s => `${s.name}:${s.a}-${s.b}`).join();
+    kbCursor(0); click('[data-act="tbsecadd"]');
+    eq('＋ Section: from the cursor’s bar to the end of the song', secs(), 'Verse:0-384');
+    TT().secs = [{id:1, a:0, b:192, name:'Verse'}, {id:2, a:192, b:384, name:'Chorus'}]; render();
+    eq('one block a section, over the tracks', document.querySelectorAll('.tlsecs .secblk').length, 2);
+    eq('the readout says which section', X.where(200), 'Chorus · 3.1');
+    click('[data-act="tbsecpick"][data-v="2"]'); eq('tap one: its tools', !!q('.secbar .secname'), true);
+    click('[data-act="tbsecdup"]');
+    eq('duplicate: again right after it', secs(), 'Verse:0-192,Chorus:192-384,Chorus:384-576');
+    eq('numbered when there’s more than one', TT().secs.map(s => X.label(TT(), s)).join(), 'Verse,Chorus 1,Chorus 2');
+    eq('every track: the guitar', fr(), '123434');
+    eq('every track: keys (a note over a line rings on, as it did)', kn(), '0:60 96:62 150:70 192:64 288:65 384:64 480:65');
+    const E = TT().genv.vol, ea = tk => +envAt(E, tk, false).toFixed(2);
+    eq('envelopes go with their bars, and lead up as they did', [ea(0), ea(383), ea(384), ea(480), ea(600)].join(), '1,0.5,0.75,0.63,0.5');
+    click('[data-act="tbsecpick"][data-v="1"]'); click('[data-act="tbsecmove"][data-v="1"]');
+    eq('move: Verse after the first chorus', TT().secs.map(s => s.name).join(), 'Chorus,Verse,Chorus');
+    eq('its notes go with it', fr() + ' ' + kn(), '341234 0:64 96:65 192:60 288:62 342:70 384:64 480:65');
+    click('[data-act="tbsecdel"]'); eq('delete its bars: the rest moves up', fr() + ' ' + secs(), '3434 Chorus:0-192,Chorus:192-384');
+    handleTab('tbundo', {dataset:{v:''}}); eq('one undo brings them back', fr() + ' ' + TT().secs.length, '341234 3');
+    click('[data-act="tbsecpick"][data-v="2"]'); click('[data-act="tbsecgrow"][data-v="b"]');
+    eq('a bar at its end: it grows, the rest moves along', secs() + ' ' + fr(), 'Chorus:0-288,Verse:288-480,Chorus:480-672 34-1234');
+    click('[data-act="tbsecunl"]'); eq('the name only: the music stays', secs() + ' ' + fr(), 'Verse:288-480,Chorus:480-672 34-1234');
+    click('[data-act="tbsecpick"][data-v="1"]'); S.tabLoop = false; click('[data-act="tbsecloop"]');
+    eq('loop it: the region, looping', JSON.stringify(TT().reg) + ' ' + S.tabLoop, '{"a":288,"b":480} true');
+    kbCursor(0); document.dispatchEvent(new KeyboardEvent('keydown', {key:']', bubbles:true})); eq('] goes to the next section', tbPosTick(), 288);
+    document.dispatchEvent(new KeyboardEvent('keydown', {key:']', bubbles:true})); document.dispatchEvent(new KeyboardEvent('keydown', {key:'[', bubbles:true})); eq('[ the one before', tbPosTick(), 288);
+    const mid = Array.from(midiBytes(TT()), b => String.fromCharCode(b)).join('');
+    eq('markers in the MIDI file', mid.includes('\xff\x06\x05Verse') && mid.includes('\xff\x06\x06Chorus'), true);
+    eq('kept when saved', JSON.stringify(A.tbClean(JSON.parse(JSON.stringify(TT()))).secs), JSON.stringify(TT().secs));
+    eq('what isn’t a section isn’t kept (none on top of another)', JSON.stringify(A.tbClean({cols:[], secs:[{id:1, a:0, b:96, name:'A'}, {id:2, a:48, b:200, name:'B'}, {id:3, a:96, b:96, name:'C'}, {id:4, a:96, b:192, name:' '}, {id:1, a:200, b:300, name:'D'}]}).secs), '[{"id":1,"a":0,"b":96,"name":"A"}]');
+    let u = 1e12; const stk = {}, Sx = {nid:() => ++u, stack:(o, k) => stk[o + k] || (stk[o + k] = ++u)};
+    const Y = {bpm:120, beats:4, gclips:[{id:1, cols:[24, 24, 24, 24].map(d => ({d, n:[{s:5, f:0}]})), len:96, rep:3}], tracks:[{id:5, kind:'audio', clips:[{id:7, take:999, at:48, off:0.5, len:2, stack:3}, {id:8, take:998, at:48, off:0, len:2, stack:3, alt:true}]}]};
+    X.cutAt(Y, 96, Sx); X.cutAt(Y, 144, Sx); const acl = Y.tracks[0].clips;
+    eq('an audio clip cut at the line, its stack with it', acl.map(c => `${c.at}/${c.off}/${c.len}`).join(), '48/0.5/1,96/1.5/1,48/0/1,96/1/1');
+    eq('the second parts are one stack of their own', acl[1].stack === acl[3].stack && acl[1].stack !== 3 && acl[3].alt === true, true);
+    eq('a clip that repeats: its repeats first', Y.gclips.map(c => c.at || 0).join(), '0,96,144,192');
+    TT().gclips = Array.from({length:40}, (_, i) => Object.assign({id:i + 1, cols:[{d:96, n:[{s:5, f:1}]}]}, i ? {at:i * 96} : {}));
+    TT().secs = [{id:9, a:0, b:40 * 96, name:'Verse'}]; render(); click('[data-act="tbsecpick"][data-v="9"]'); click('[data-act="tbsecdup"]');
+    eq('too many clips for a track: it says so, and changes nothing', TT().secs.length + ' ' + TT().gclips.length + ' ' + /more than 64/.test(document.body.textContent), '1 40 true');
+    A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; S.tabView = 'edit'; tab('layers');
+  });
   run('sound that got stuck comes back on the next tap', () => {
     const tap = () => document.body.dispatchEvent(new PointerEvent('pointerdown', {bubbles:true}));
     let a0 = getAudio(); tap(); eq('a working engine is kept', ac, a0);

@@ -8,7 +8,7 @@ const KB_LIST = [
   ['Space', 'Play / stop'], ['R', 'Record / stop'], ['S', 'Split the clip at the cursor'], ['⌘D', 'Duplicate the clip, right after it'],
   ['← →', 'Nudge the clip a beat (⇧ a bar, ⌥ a 16th)'], ['↑ ↓', 'The track above / below'], ['⌫', 'Delete the clip'],
   ['M', 'Mute the track'], ['⇧S', 'Solo the track'], ['L', 'Loop on / off'], ['K', 'Click on / off'],
-  [', .', 'Cursor back / on a bar'], ['Home', 'Cursor to the start'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo'], ['?', 'This list']
+  [', .', 'Cursor back / on a bar'], ['Home', 'Cursor to the start'], ['[ ]', 'The section before / after'], ['⌘Z', 'Undo'], ['⇧⌘Z', 'Redo'], ['?', 'This list']
 ];
 const kbStudio = () => state.tab === 'tab' && !!tbTab() && !(typeof pvOn === 'function' && pvOn());
 const kbTyping = el => !!(el && el.closest && el.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""]'));
@@ -86,6 +86,8 @@ document.addEventListener('keydown', e => {
     case 'ArrowDown': return go(() => kbTrack(1));
     case 'Delete': case 'Backspace': return go(kbDelete);
     case 'Home': return go(() => kbCursor(0));
+    case '[': return go(() => Sections.jump(-1));
+    case ']': return go(() => Sections.jump(1));
     case ',': return go(() => kbCursor(Math.floor((tbPosTick() - 1) / bt) * bt));
     case '.': return go(() => kbCursor(Math.floor(tbPosTick() / bt + 1) * bt));
     case '?': return go(() => kbHelp());
