@@ -3484,6 +3484,48 @@
       if (base0 === null) localStorage.removeItem('fretboard-atlas-sync-kits-v1'); else localStorage.setItem('fretboard-atlas-sync-kits-v1', base0);
     }
   });
+  runAsync('recorded piano and strings on keys tracks', async () => {
+    const A = window.fretboardAtlas, S = A.state, SM = A.sampled, G = A.gs, n0 = A.tabs.length, TT = () => A.tbTab(), a = A.getAudio(), g0 = G.hooks.get, asked = [];
+    // stand-ins for the recordings: 4 s of a sine at each one's note, as a WAV
+    const fake = u => { const k = +u.match(/(\d+)\.\w+$/)[1], sr = 8000, b = a.createBuffer(1, Math.round(sr * (/strings/.test(u) ? 3.2 : k === 63 ? 5 : 0.3)), sr), d = b.getChannelData(0), f = 440 * Math.pow(2, (k - 69) / 12); for (let i = 0; i < d.length; i++) d[i] = 0.5 * Math.sin(2 * Math.PI * f * i / sr); return A.wavOf(b).arrayBuffer(); };
+    const hz = (b, t0, t1) => { const d = b.getChannelData(0), i0 = Math.round(t0 * b.sampleRate), i1 = Math.round(t1 * b.sampleRate); let z = 0; for (let i = i0 + 1; i < i1; i++) if (d[i - 1] <= 0 && d[i] > 0) z++; return z / (t1 - t0); };
+    const peak = (b, t0, t1) => { const d = b.getChannelData(0); let m = 0; for (let i = Math.round(t0 * b.sampleRate); i < Math.min(d.length, t1 * b.sampleRate); i++) m = Math.max(m, Math.abs(d[i])); return m; };
+    try {
+      S.tabAdv = true; tab('tab'); click('[data-act="tbnew"]'); click('[data-act="tbaddtrack"][data-v="keys"]'); const kt = A.tbDoc().track;
+      eq('Strings: a keys sound', !!q('[data-act="tbksnd"][data-v="strings"]'), true);
+      eq('kept when the tab is cleaned', A.tbClean({cols:[], tracks:[{id:2, kind:'keys', snd:'strings', notes:[]}]}).tracks[0].snd, 'strings');
+      // until they're in: the made-up sound, and they start loading
+      G.hooks.get = u => { asked.push(u); return new Promise(() => {}); }; SM.reset('piano'); SM.reset('strings');
+      const off0 = new OfflineAudioContext(1, 4410, 44100), s0 = []; A.keys.voice(off0, off0.destination, 'piano', 60, 0, 0.05, 100, s0);
+      eq('not in yet: the synthesized piano plays', s0.length > 0 && s0.every(s => s instanceof OscillatorNode), true);
+      eq('and the piano’s recordings are asked for', asked.filter(u => /^sounds\/piano\/\d+\.flac$/.test(u)).length, SM.SETS.piano.k.length);
+      eq('a sampled sound a tab uses', SM.SETS.strings && SM.has('strings') && !SM.has('organ'), true);
+      // in
+      G.hooks.get = fake; SM.reset('piano'); SM.reset('strings');
+      const P = await SM.load('piano'); eq('the piano loaded: a recording for each note it has', P && Object.keys(P).length, SM.SETS.piano.k.length);
+      const off = new OfflineAudioContext(1, 44100 * 2, 44100), s1 = []; A.keys.voice(off, off.destination, 'piano', 64, 0.1, 1.0, 127, s1);
+      eq('one recording, no oscillators', s1.length === 1 && s1[0] instanceof AudioBufferSourceNode, true);
+      eq('E4: from the nearest one (D♯4) a semitone up', Math.abs(s1[0].playbackRate.value - Math.pow(2, 1 / 12)) < 1e-6, true);
+      eq('it loops near its end, so a long note keeps ringing', s1[0].loop && Math.abs(s1[0].loopStart - 151896 / 44100) < 1e-3, true);
+      const r1 = await off.startRendering();
+      eq('at its pitch', Math.abs(hz(r1, 0.2, 1.0) - 329.63) < 3, true);
+      eq('and let go: it dies away', peak(r1, 1.9, 2) < 0.01 * peak(r1, 0.2, 1.0), true);
+      // the strings: held for 6 s, past the 3 s recording
+      SM.reset('strings'); await SM.load('strings');
+      const off2 = new OfflineAudioContext(1, 44100 * 7, 44100), s2 = []; A.keys.voice(off2, off2.destination, 'strings', 69, 0, 6, 100, s2); const r2 = await off2.startRendering();
+      eq('strings: a note held twice the recording’s length keeps sounding', peak(r2, 5, 5.9) > 0.3 * peak(r2, 0.5, 1.5), true);
+      eq('in tune all along', Math.abs(hz(r2, 4, 5.5) - 440) < 3, true);
+      eq('it fades in (bowed)', peak(r2, 0, 0.01) < 0.5 * peak(r2, 0.5, 1.5), true);
+      eq('and stops after it’s let go', peak(r2, 6.6, 7), 0);
+      // the WAV waits for them, and has them
+      kt.snd = 'strings'; kt.notes = [[0, 48, 57, 110]]; SM.reset('strings');
+      const w = await tbBounce(TT(), {}); eq('a WAV with the strings in it (loaded first)', !!SM.buf.strings && peak(w, 0.1, 0.8) > 0.01, true);
+      eq('the MIDI file: String Ensemble', [...A.midiBytes(TT())].some((x, i, b) => (x & 0xf0) === 0xc0 && b[i + 1] === 48), true);
+    } finally {
+      G.hooks.get = g0; SM.reset('piano'); SM.reset('strings');
+      S.tabAdv = false; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+    }
+  });
   runAsync('plugins in the export: a real-time bounce', async () => {
     const A = window.fretboardAtlas, S = A.state, LB = A.liveBounce, n0 = A.tabs.length, TT = () => A.tbTab(), a = A.getAudio();
     const src = a.createConstantSource(), node = a.createGain(), evs = []; let kt = null;

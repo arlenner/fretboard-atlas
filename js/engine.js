@@ -205,7 +205,7 @@ function tbStart(from, opt){
   tbStop(true);
   const a = getAudio(); if (!a) return;
   if (a.state !== 'running') a.resume().catch(() => {});
-  tbLowLoad(T0);
+  tbLowLoad(T0); Sampled.prep(T0);
   tbp.on = true; tbp.dr = tbp.dr || 0; tbp.rec = !!opt.rec; tbp.mix = {}; tbp.ret = null; tbp.passes = []; tbp.loud = true; tbp.clk = mstLatS(T0); dspLoad(a);
   const E = tbEngine(a, bus, tbp), click = E.click;      // (the master channel does what the app's own compressor did: straight out)
   const cycle = (t0, first) => {
