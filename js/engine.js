@@ -8,6 +8,7 @@
 /* ---- playing it: legato notes (h p /) have no pick attack, a slide glides, a bend rises, a new note on a string stops the last ---- */
 const tbp = {on:false, srcs:[], events:[], timer:0, raf:0, lit:[], k:-1};
 function tbStop(quiet){
+  if (LiveBounce.on) LiveBounce.cancel();      // Stop ends a real-time bounce too (livebounce.js)
   let rk = null; try { rk = rec; } catch (e) {} if (rk && rk.owned === 'track' && tbp.on) { takeStop(); return; }      // stopping the tab stops a recording onto a track
   if (tbp.on && typeof midiRecEnd === 'function') midiRecEnd();      // a MIDI recording ends with the song (before the clock stops)
   if (tbp.mix) { mixKill(tbp.mix); Object.values(tbp.mix).forEach(m => { try { m.g.disconnect(); } catch (e) {} }); } tbp.mix = {}; if (tbp.ret) Object.values(tbp.ret).forEach(r => { try { r.g.disconnect(); } catch (e) {} }); tbp.ret = null; loudOff(); if (tbp.on) wamHush(); Object.values(wamI).forEach(W => { W.dest = null; });
@@ -78,7 +79,7 @@ function tbEngine(a, M, S){
       else if (P.k === 'lim') { const l = limNode(a, P); n.connect(l.inp); n = l.out; o.lim = l; }      // the limiter (the master's)
     });
     // then its fader and pan, into the master (the master itself, and a stem, straight out)
-    const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null, to = L.id === -1 || S.dry ? M : out(tbMst(T), T); g.gain.value = L.vol * Groups.vol(T, L); n.connect(g); const sends = Sends.wire(a, S, T, L, g, to);      // to the shared reverb and delay (sends.js)
+    const g = a.createGain(), p = a.createStereoPanner ? a.createStereoPanner() : null, to = L.id === -1 || S.dry ? (S.to ? S.to(L) : M) : out(tbMst(T), T); g.gain.value = L.vol * Groups.vol(T, L); n.connect(g); const sends = Sends.wire(a, S, T, L, g, to);      // to the shared reverb and delay (sends.js)
     if (p) { p.pan.value = L.pan; g.connect(p); p.connect(to); } else g.connect(to);
     const live = typeof OfflineAudioContext === 'undefined' || !(a instanceof OfflineAudioContext);
     let an = null; if (live) { an = a.createAnalyser(); an.fftSize = 512; (p || g).connect(an); }      // its level, for the meter (live only)
@@ -163,7 +164,7 @@ function tbEngine(a, M, S){
     /* and for a plugin: pitch bend (taken as 2 semitones either way), every 16th */
     const bendOf = (L, t0, t1) => { const pts = L.env && L.env.pitch, out = []; if (!pts || !pts.length) return out; for (let tk = t0; tk <= t1; tk += 6) { const v = Math.max(0, Math.min(16383, Math.round(8192 + envAt(pts, tk) / 200 * 8191))); out.push({type:'wam-midi', time:at(tk), data:{bytes:[0xe0, v & 127, v >> 7]}}); } return out; };
     tbLanes(T).forEach(L => {
-      if ((opt.stem ? L.mute : !tbHeard(T, L)) || (opt.only != null && L.id !== opt.only)) return;      // This track: only the one being written (a stem: soloing doesn't matter)
+      if ((opt.stem ? L.mute : !tbHeard(T, L)) || (opt.only != null && L.id !== opt.only) || (opt.ids && !opt.ids.includes(L.id))) return;      // This track: only the one being written (a stem: soloing doesn't matter)
       if (L.kind === 'audio') { if (!(L.clips || []).length) return; const e = aud(L, tk0, at, T, out(L, T), pfOf(L)); if (e > tk0) { endTick = Math.max(endTick, e); lanes++; played.push(L); } return; }
       const atL = feelAt(L, at);      // its swing and humanize (groove.js)
       if (L.kind === 'keys') {      // keys: the built-in sound, or a plugin
@@ -195,6 +196,7 @@ function tbEngine(a, M, S){
 function tbSongFrom(T, only){ if (only == null || !T) return 0; const cs = tbClipsOf(T, only).filter(c => !c.alt); return cs.length ? Math.min(...cs.map(c => c.at || 0)) : 0; }
 /* play the tab, every track that isn't muted: from opt.tick, else column `from` (> 0) of the clip being written, else the song's start */
 function tbStart(from, opt){
+  if (LiveBounce.on) { toast('The WAV is being recorded in real time. Stop ends it.'); return; }
   opt = opt || {}; if (state.playOne && opt.only == null && !opt.rec) opt.only = (tbTrack(tbTab()) || {id:0}).id;      // This track (recording always hears the song)
   const A0 = tbDoc(), T0 = tbTab(); if (!A0) return;
   if (opt.tick == null && !(from > 0)) opt.tick = tbSongFrom(T0, opt.only);

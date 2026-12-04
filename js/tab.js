@@ -667,24 +667,27 @@ function tbLength(T){
 let tbWavBusy = false, tbWavErr = '';
 async function tbWav(){
   const T = tbTab(); if (!T || tbWavBusy) return; if (!tbHas(T, 0)) { toast('There’s nothing to hear in this tab yet.'); return; }
-  tbWavBusy = true; render(); toast('Making the WAV…');
+  const live = LiveBounce.need(T, {});      // a plugin heard: played through in real time (livebounce.js)
+  tbWavBusy = true; render(); toast(live ? 'Recording the mix in real time, so the plugins are in it. Stop ends it.' : 'Making the WAV…');
   try {
-    const buf = await tbBounce(T, {}); if (!buf) return;
+    const buf = live ? await LiveBounce.run(T, {}) : await tbBounce(T, {}); if (!buf) return;
     tbLoudLast = loudOf(buf); const L0 = tbLoudLast;      // how loud it is, as streaming services measure it
     await tbSave(wavOf(buf), tbFileName(T, 'wav'));
-    const plugs = tbLanes(T).some(L => (L.kind === 'wam' || (L.kind === 'keys' && L.url)) && tbHeard(T, L)) || tbLanes(T).concat([tbMst(T)]).some(L => tbHeard(T, L) && fxOf(L).chain.some(p => p.k === 'plug' && p.on));
-    toast(`WAV made${plugs ? ', without the plugins (they can’t play offline yet)' : ''}: ${dbTxt(L0.lufs, 'LUFS')}, true peak ${dbTxt(L0.tp, 'dBTP')}`);
+    toast(`WAV made${live ? ' with its plugins' : ''}:${dbTxt(L0.lufs, 'LUFS')}, true peak ${dbTxt(L0.tp, 'dBTP')}`);
   } catch (e) { tbWavErr = String(e && e.stack || e); toast('The WAV couldn’t be made in this browser.'); }
   finally { tbWavBusy = false; render(); }
 }
 /* the song (or one track of it, o.only; a stem, o.stem: before the master), rendered offline as it plays: an AudioBuffer */
-async function tbBounce(T, o){
+async function tbBounceLoad(T, o){
   getAudio();      // the guitar's sounds are made for the app's own audio first
   await Promise.all(tbLanes(T).filter(L => L.kind === 'gtr' && (o.stem ? !L.mute : tbHeard(T, L))).map(L => gsLoad(gsOf(L))));      // and its recordings loaded
   // everything it needs, loaded first: built-in kits and audio takes
   await Promise.all(tbLanes(T).map(L => L.kind === 'drums' && kitBase(kitOf(L)) ? kitBuiltLoad(kitBase(kitOf(L))) : null).filter(Boolean));
   for (const L of tbLanes(T)) if (L.kind === 'audio') for (const c of L.clips || []) await tbAudLoad(c.take);
-  const bt = tbBar(T), len = tbLength(T), sr = 44100, tail = 2.5, secs = Tempo.sec(T, len) + tail;
+}
+async function tbBounce(T, o){
+  await tbBounceLoad(T, o);
+  const bt = tbBar(T), len = tbLength(T), sr = o.sr || 44100, tail = 2.5, secs = Tempo.sec(T, len) + tail;
   if (secs > 600) { toast('That’s longer than 10 minutes: too long to make a WAV here.'); return null; }
   const C = window.OfflineAudioContext || window.webkitOfflineAudioContext, off = new C(2, Math.ceil(sr * secs), sr);
   await dspLoad(off);      // the master's limiter, on the audio thread
@@ -737,12 +740,13 @@ function midiBytes(T){
 }
 const midiOf = T => new Blob([midiBytes(T)], {type:'audio/midi'});
 function tbExpHtml(T){
-  const L0 = tbLoudLast, busy = tbWavBusy || !!tbStemBusy;
+  const L0 = tbLoudLast, busy = tbWavBusy || !!tbStemBusy, lb = LiveBounce.on;
   return fold('tbexp', 'Export', 'WAV, stems, MIDI', `<div class="row"><button type="button" class="btn" data-act="tbwav"${busy ? ' disabled' : ''} title="Every track mixed, through the master, with its effects and envelopes">${tbWavBusy ? 'Making the WAV…' : 'WAV mixdown'}</button>
       <button type="button" class="btn" data-act="tbstems"${busy ? ' disabled' : ''} title="Each track as its own WAV, before the master">${tbStemBusy ? 'Stem ' + tbStemBusy + '…' : 'Stems'}</button>
       <button type="button" class="btn" data-act="tbmidi" title="The guitar and drum tracks as notes, for any DAW">MIDI file</button></div>
+    ${lb ? `<div class="row nw"><span class="info" id="lbprog" aria-live="polite">${esc(LiveBounce.progress())}</span><button type="button" class="btn" data-act="lbstop">Stop</button></div>` : ''}
     ${L0 ? `<div class="row nw loudrep"><span class="info">Last WAV: <b>${dbTxt(L0.lufs, 'LUFS')}</b>, true peak <b>${dbTxt(L0.tp, 'dBTP')}</b>${L0.tp > -1 ? ' (over −1: it may distort once a streaming service squeezes it)' : ''}</span></div>` : ''}
-    <span class="hint tip">The WAV is the whole tab once through, as you hear it (mute or solo to leave tracks out), through the Master, with a couple of seconds for the last sounds to die away. Its loudness is measured the way streaming services do: most play songs at about −14 LUFS and turn louder ones down, so going much past that only costs you punch. Keep the true peak under −1 dBTP. Stems are each track on its own (muted ones left out), all the length of the song, 24-bit, before the Master, so they add up to the mix: for Logic or a mix engineer. The MIDI file has a track for each guitar and drum track, at the tab’s tempo and time; drums use the General MIDI map on channel 10, and audio tracks aren’t in it.</span>`);
+    <span class="hint tip">The WAV is the whole tab once through, as you hear it (mute or solo to leave tracks out), through the Master, with a couple of seconds for the last sounds to die away. With a plugin instrument or plugin pedal heard, it’s recorded in real time instead, so it takes as long as the song (keep this tab open). Its loudness is measured the way streaming services do: most play songs at about −14 LUFS and turn louder ones down, so going much past that only costs you punch. Keep the true peak under −1 dBTP. Stems are each track on its own (muted ones left out), all the length of the song, 24-bit, before the Master, so they add up to the mix: for Logic or a mix engineer. The MIDI file has a track for each guitar and drum track, at the tab’s tempo and time; drums use the General MIDI map on channel 10, and audio tracks aren’t in it.</span>`);
 }
 /* ---- instrument tracks: a Web Audio Module (WAM 2) plugin played by the track's notes, written on the neck like a guitar
    track. A plugin loads from its own web address, from the community list at webaudiomodules.com or any address you give;
@@ -927,7 +931,7 @@ function tbWamHtml(T){
     ${wamShow && W && W.inst ? '<span class="hint">Its controls are open in their own panel. ✕ there closes it.</span>' : ''}
     ${cat ? `<div class="phfavs">${cat}</div>` : ''}
     <div class="row nw"><input class="task-in" id="wamurl" type="url" autocomplete="off" spellcheck="false" placeholder="https://…/index.js" aria-label="A plugin’s address" value="${esc(tr.url && !(wamCat || []).some(p => p.url === tr.url) ? tr.url : '')}"><button type="button" class="btn" data-act="tbwamurl">Use</button></div>
-    <span class="hint tip">Write the notes on the neck, as on a guitar track; the plugin plays them. Plugins are Web Audio Modules: someone else’s code, loaded from its own site and run in this page, under its own licence. Only load ones you trust. The community list is at webaudiomodules.com. Instrument tracks aren’t in the WAV yet; they are in the MIDI file.</span>`);
+    <span class="hint tip">Write the notes on the neck, as on a guitar track; the plugin plays them. Plugins are Web Audio Modules: someone else’s code, loaded from its own site and run in this page, under its own licence. Only load ones you trust. The community list is at webaudiomodules.com. With a plugin heard, the WAV is recorded in real time, so it’s in there.</span>`);
 }
 /* ---- plugin effects: up to 4 Web Audio Module effects on a track, after the compressor and before the delay and reverb.
    Each slot passes the sound straight through until its plugin has loaded, then the plugin goes in. ---- */
@@ -1813,6 +1817,7 @@ function handleTab(act, b){
     case 'tbenvclear': { const X = tbTab(), L = fxLane(); tbEditTab(() => fxStore(X, L.id, undefined, Object.assign({}, L.env || {}, {[fxEnv]:[]}))); break; }
     case 'tbwav': tbWav(); return true;
     case 'tbstems': tbStems(); return true;
+    case 'lbstop': LiveBounce.cancel(); return true;
     case 'tbmst': mstOn = v === '1'; if (mstOn) { fxSel = 0; fxAddOpen = false; if (tbSheetsOn && !arrBoth() && !tbSh) tbSh = 'fx'; } break;      // the Master picked: its effects (and envelopes) are the ones shown
     case 'tblattest': latTest(); return true;
     case 'tblatset': { const k = recLatKey(), m = Object.assign({}, state.recLat || {}); if (v === 'x') delete m[k]; else if (m[k] != null) m[k] = Math.max(0, Math.min(500, Math.round((m[k] + +v) * 10) / 10)); state.recLat = m; latT.msg = ''; save(); break; }

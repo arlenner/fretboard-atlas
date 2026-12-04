@@ -234,9 +234,13 @@ async function tbStems(){
   if (window.showDirectoryPicker && !matchMedia('(pointer: coarse)').matches) { try { dir = await window.showDirectoryPicker({mode:'readwrite'}); } catch (e) { if (e && e.name === 'AbortError') return; dir = null; } }
   const song = fileSafe(T.name) || 'Song', files = []; let n = 0;
   try {
+    // tracks with plugins: all recorded at once, in real time (livebounce.js); the rest rendered at that same sample rate
+    const ids = lanes.filter(L => LiveBounce.need(T, {only:L.id, stem:true})).map(L => L.id); let live = null;
+    if (ids.length) { tbStemBusy = 'with plugins, in real time'; render(); live = await LiveBounce.run(T, {ids, stem:true}); if (!live) return; }
+    const sr = live ? getAudio().sampleRate : 44100;
     for (const L of lanes) {
       tbStemBusy = `${++n} of ${lanes.length}`; render();
-      const buf = await tbBounce(T, {only:L.id, stem:true}); if (!buf) continue;
+      const buf = live && live.has(L.id) ? live.get(L.id) : await tbBounce(T, {only:L.id, stem:true, sr}); if (!buf) continue;
       let pk = 0; for (let c = 0; c < buf.numberOfChannels && !pk; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i += 7) if (Math.abs(d[i]) > 1e-5) { pk = 1; break; } }
       if (!pk) continue;      // a track with nothing to hear
       const name = `${String(n).padStart(2, '0')} ${fileSafe(L.name) || 'Track'}.wav`, data = wav24(buf);

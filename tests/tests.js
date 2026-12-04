@@ -3484,6 +3484,48 @@
       if (base0 === null) localStorage.removeItem('fretboard-atlas-sync-kits-v1'); else localStorage.setItem('fretboard-atlas-sync-kits-v1', base0);
     }
   });
+  runAsync('plugins in the export: a real-time bounce', async () => {
+    const A = window.fretboardAtlas, S = A.state, LB = A.liveBounce, n0 = A.tabs.length, TT = () => A.tbTab(), a = A.getAudio();
+    const src = a.createConstantSource(), node = a.createGain(), evs = []; let kt = null;
+    try {
+      LB.nap = async ms => { const t = a.currentTime + Math.min(ms, 30) / 1000; for (let i = 0; i < 3e7 && a.currentTime < t; i++); await new Promise(r => setTimeout(r, 0)); };      // real time passing (this browser's clock is virtual; the audio's isn't)
+      S.tabAdv = true; tab('tab'); click('[data-act="tbnew"]'); TT().bpm = 240;      // a bar is a second
+      click('[data-act="tbaddtrack"][data-v="keys"]'); kt = A.tbDoc().track; kt.notes = [[0, 24, 60, 100]];      // a beat: a quarter of a second
+      eq('no plugin: made offline, as before', LB.need(TT(), {}), false);
+      // a stand-in plugin: a steady level, on while a note is held
+      node.gain.value = 0; src.connect(node); src.start();
+      node.scheduleEvents = (...e) => e.forEach(x => { evs.push(x); const b = x.data.bytes[0] & 0xf0; if (b === 0x90) node.gain.setValueAtTime(0.5, x.time); else if (b === 0x80 || b === 0xb0) node.gain.setValueAtTime(0, Math.max(x.time, a.currentTime)); });
+      node.clearEvents = () => {};
+      kt.url = 'https://example.com/synth/index.js'; A.wam.I[kt.id] = {url:kt.url, ctx:a, inst:{audioNode:node}};
+      eq('a plugin heard: played through for real', LB.need(TT(), {}), true);
+      eq('a stem without one: offline', LB.need(TT(), {only:0, stem:true}), false);
+      eq('its own stem: for real', LB.need(TT(), {only:kt.id, stem:true}), true);
+      kt.mute = true; eq('muted: not heard, offline', LB.need(TT(), {}), false); kt.mute = false;
+      LB.tail = 0.3;
+      const b = await LB.run(TT(), {});
+      eq('a buffer came back', !!b && b.numberOfChannels, 2);
+      eq('as long as the offline render: the song and its tail', b && Math.abs(b.length - Math.ceil(b.sampleRate * 1.3)) <= 1, true);
+      const d = b ? b.getChannelData(0) : new Float32Array(1), sr = b ? b.sampleRate : 44100, i0 = d.findIndex(x => Math.abs(x) > 0.01);
+      eq('the note starts where it does offline: 50 ms in, and the limiter’s 5 ms', i0 / sr > 0.053 && i0 / sr < 0.059, true);
+      let e1 = 0, e2 = 0; for (let i = Math.round(sr * 0.1); i < sr * 0.25; i++) e1 = Math.max(e1, Math.abs(d[i])); for (let i = Math.round(sr * 0.45); i < d.length; i++) e2 = Math.max(e2, Math.abs(d[i]));
+      eq('the plugin is in it while the note is held', e1 > 0.05, true);
+      eq('and quiet after', e2 < 0.01, true);
+      eq('notes off at the end', evs.some(x => x.data.bytes[0] === 0xb0), true);
+      eq('done: not busy', LB.on, false);
+      // Stop ends it, with nothing made; Play waits
+      const p = LB.run(TT(), {}); eq('busy at once', LB.on, true); eq('the progress shows', LB.progress(), 'Getting the plugins ready…');
+      tbStart(0); eq('Play doesn’t start over it', tbp.on, false);
+      tbStop(); eq('Stop: nothing made', await p, null);
+      // stems: the plugin tracks at once, each to its own recorder
+      const m = await LB.run(TT(), {ids:[kt.id], stem:true});
+      eq('stems: one for the plugin track', m instanceof Map && m.has(kt.id), true);
+      let e3 = 0; const s0 = m && m.get(kt.id) ? m.get(kt.id).getChannelData(0) : new Float32Array(1); for (let i = 0; i < s0.length; i++) e3 = Math.max(e3, Math.abs(s0[i]));
+      eq('with the plugin in it', e3 > 0.05, true);
+    } finally {
+      LB.tail = 2.5; LB.nap = ms => new Promise(r => setTimeout(r, ms)); if (kt) delete A.wam.I[kt.id]; try { src.stop(); } catch (e) {}
+      S.tabAdv = false; A.tabs.splice(0, A.tabs.length - n0); S.tabCur = null; S.tabTrack = 0; tab('layers');
+    }
+  });
   runAsync('importing audio files', async () => {
     const A = window.fretboardAtlas, S = A.state, n0 = A.tabs.length, TT = () => A.tbTab(), tk0 = takes.length;
     tab('tab'); click('[data-act="tbnew"]');

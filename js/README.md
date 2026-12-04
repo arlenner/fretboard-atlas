@@ -31,6 +31,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `sections.js` | `Sections`: song sections (Verse, Chorus): marked over the tracks; jump, loop, duplicate, move, delete, add bars |
 | `synth.js` | The built-in synth for keys tracks: presets and knobs |
 | `mixdown.js` | Finishing a song: the master's limiter and loudness meter, the recording delay, stems |
+| `livebounce.js` | `LiveBounce`: plugins in the export: a real-time bounce of the mix (or stems) when a plugin is heard |
 | `main.js` | The main redraw, and events |
 | `sync.js` | Sync with Google Drive, and starting up (the last lines run once everything is loaded) |
 
