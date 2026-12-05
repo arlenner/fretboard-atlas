@@ -1253,6 +1253,14 @@
     quizEnd(true);
     eq('it keeps no best score', JSON.stringify(S().quizBest), best);
     click('[data-act="mspan"][data-v="24"]'); eq('the whole neck', M.view('notes').total, 150);
+    eq('the whole neck: areas of four frets', M.zones().map(z => z[2]).slice(3).join(), 'Frets 13–16,Frets 17–20,Frets 21–24');
+    eq('untried upper frets don’t outrank shaky low ones', M.gaps('notes').zz.z[2], 'Frets 0–4');
+    { const k2 = answers; answers = [];
+      for (let s = 0; s < 6; s++) for (let f = 0; f <= 12; f++) for (let k = 0; k < 10; k++) answers.push(A(s, f, true, 1000, now - k * 1000));
+      eq('everything to 12 mastered: on to the lowest new area', M.gaps('notes').zz.z[2], 'Frets 13–16');
+      answers.push(A(2, 20, false, 3000, now), A(2, 20, false, 3000, now));
+      eq('a shaky fret up high is worked on first', M.gaps('notes').zz.z[2], 'Frets 17–20');
+      answers = k2; }
     click('[data-act="mspan"][data-v="12"]');
     answers.push({t:now, q:'name-chord', tun:'std', ms:4000, ok:true, ct:'maj', root:0, s:1, f:3});
     click('[data-act="mlayer"][data-v="chords"]');

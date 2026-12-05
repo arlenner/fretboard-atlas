@@ -21,7 +21,9 @@ const Mastery = (() => {
     return c;
   }
   const top = () => cfg().span === '24' ? 24 : 12;
-  const zones = () => ZONES.filter(z => z[0] <= top()).map(z => [z[0], Math.min(z[1], top()), z[2].replace('13–24', '13–' + top())]);
+  // areas of about four frets the whole way up: one 12-fret block above the 12th would swamp everything else
+  const AREAS = [[0, 4], [5, 8], [9, 12], [13, 16], [17, 20], [21, 24]];
+  const zones = () => AREAS.filter(z => z[0] <= top()).map(z => [z[0], z[1], `Frets ${z[0]}–${z[1]}`]);
   const zoneOf = f => zones().findIndex(z => f >= z[0] && f <= z[1]);
 
   /* a fret's level from its last 10 answers: mastered is 9 in 10 right and quick; solid is 3 in 4 right; fading is solid or
@@ -84,15 +86,13 @@ const Mastery = (() => {
     memo = memo || {}; memo[id] = v;
     return v;
   }
-  /* the weakest area: shaky frets count most, then fading ones, then untried ones; solid frets a little */
+  /* the weakest area, in this order: shaky or fading frets to fix (the most of them for its size); then solid frets still
+     to master; then new ground, from the lowest untried area up. Untried frets never outrank ones you're getting wrong. */
   function gaps(id){
-    const v = view(id); let best = null;
-    v.zones.forEach((zz, k) => {
-      if (!zz.total) return;
-      const need = (zz.cnt[1] * 3 + zz.fading * 2.5 + zz.cnt[0] + (zz.cnt[2] - zz.fading) * 0.7 + (zz.cnt[3] ? 0 : 0)) / zz.total;
-      if (need > 0.05 && (!best || need > best.need + 1e-9)) best = {k, need, zz};
-    });
-    return best;
+    const Z = view(id).zones.map((zz, k) => ({k, zz})).filter(x => x.zz.total);
+    const pick = f => { let best = null; Z.forEach(x => { const n = f(x.zz); if (n > 0 && (!best || n > best.need + 1e-9)) best = Object.assign({need:n}, x); }); return best; };
+    const fresh = Z.find(x => x.zz.cnt[0] > 0);
+    return pick(zz => (zz.cnt[1] * 3 + zz.fading * 2.5) / zz.total) || pick(zz => (zz.cnt[2] - zz.fading) / zz.total) || (fresh ? Object.assign({need:1}, fresh) : null);
   }
   const zName = z => z[0] === 0 ? `frets 0–${z[1]}` : `frets ${z[0]}–${z[1]}`;
   function gapText(id, g){
