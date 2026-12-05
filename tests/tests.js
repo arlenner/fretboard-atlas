@@ -1217,6 +1217,86 @@
     click('[data-act="qstop"]');
     has('ear quizzes are lesson ingredients', S().lesson.cfg.quizPool.join(' '), 'ear-chord');
   });
+  run('name the chord quiz', () => {
+    tab('practice');
+    const F = window.fretboardAtlas, S = () => F.state, Q = () => quiz, CQ = ChordQuiz, tun = [40, 45, 50, 55, 59, 64];
+    const P = s => { const p = CQ.parse(s); return p ? p.root + ':' + [...p.set].sort((a, b) => a - b).join(',') : 'null'; };
+    eq('reads C♯m7♭5', P('C♯m7♭5'), '1:0,3,6,10');
+    eq('reads Bbmaj9', P('Bbmaj9'), '10:0,2,4,7,11');
+    eq('reads F#7#9', P('F#7#9'), '6:0,3,4,7,10');
+    eq('reads Ebm(maj7)', P('Ebm(maj7)'), '3:0,3,7,11');
+    eq('reads G6/9', P('G6/9'), '7:0,2,4,7,9');
+    eq('reads C-7 as minor 7', P('C-7'), '0:0,3,7,10');
+    eq('reads Cdim7 with its double-flat 7', P('Cdim7'), '0:0,3,6,9');
+    eq('reads Aadd9 without a 7th', P('Aadd9'), '9:0,2,4,7');
+    eq('reads C+ and Dsus4', P('C+') + ' ' + P('Dsus4'), '0:0,4,8 2:0,5,7');
+    eq('not a chord: nothing', [P('H7'), P('C7#'), P('Cxyz'), P('')].join(), 'null,null,null,null');
+    const bad = CQ.pool('ext').filter(id => { const p = CQ.parse('C' + CHORDS[id].sym); return !p || p.root !== 0 || !CQ.match(p.set, CQ.setOf(id)); });
+    eq('every chord it asks about reads back from its own name', bad.join(' '), '');
+    eq('C7♯5 and C7♭13 count as the same', CQ.match(CQ.parse('C7#5').set, CQ.parse('C7b13').set), true);
+    eq('but C7 and C7♭5 don’t', CQ.match(CQ.parse('C7').set, CQ.parse('C7b5').set), false);
+    // multiple choice
+    click('[data-act="qtype"][data-v="name-chord"]');
+    has('it’s on the quiz list', txt('.quiz-types'), 'Name the chord');
+    eq('settings: chords, show, answer', qa('[data-act="cqcfg"]').length, 9);
+    click('[data-act="qstart"]');
+    let x = Q().q;
+    eq('a shape to name', !!x && x.shape.length >= 2, true);
+    eq('the lowest note is the root', (tun[x.shape[0].s] + x.shape[0].f) % 12, x.root);
+    eq('it’s drawn on the neck', x.shape.every(n => !!q(`.cell[data-s="${n.s}"][data-f="${n.f}"] .dot`)), true);
+    has('as intervals: the root shows R', x.shape.map(n => q(`.cell[data-s="${n.s}"][data-f="${n.f}"] .dot`).textContent).join(' '), 'R');
+    eq('four names to pick from', qa('#strip [data-act="cqpick"]').length, 4);
+    let okN = 0, sizeOk = true;
+    for (let k = 0; k < 40; k++) { quizNext(); const o = Q().q.opts; sizeOk = sizeOk && o.length === 4; okN += o.filter(([r, id]) => CQ.right(Q().q, r, CQ.setOf(id))).length === 1 ? 1 : 0; }
+    eq('always four, and exactly one of them right', sizeOk && okN === 40, true);
+    render(); x = Q().q;
+    click(`#strip [data-act="cqpick"][data-v="${x.root}:${x.type}"]`);
+    eq('the right name scores', Q().ok, 1);
+    has('and shows its formula', txt('#strip'), CQ.formula(x.type));
+    quizNext(); render(); x = Q().q;
+    const w = x.opts.find(([r, id]) => !(r === x.root && id === x.type));
+    click(`#strip [data-act="cqpick"][data-v="${w[0]}:${w[1]}"]`);
+    eq('a wrong one counts', Q().bad, 1);
+    eq('the right one is shown', !!q('#strip .qa.right'), true);
+    has('with what you said', txt('#strip'), 'You said');
+    eq('it’s kept for the progress page', quizAgg('chords').cts.get(x.type).n >= 1, true);
+    click('[data-act="qstop"]');
+    // build it
+    click('[data-act="fold"][data-v="quiz"]');
+    click('[data-act="cqcfg"][data-k="ans"][data-v="build"]');
+    eq('build it is kept', S().quizCfg.cq.ans, 'build');
+    click('[data-act="qstart"]');
+    eq('a box to type in, and keys', !!q('#cqIn') && qa('#strip [data-act="cqkey"]').length >= 20, true);
+    click('#strip [data-act="cqkey"][data-v="C"]'); click('#strip [data-act="cqkey"][data-v="♯"]'); click('#strip [data-act="cqkey"][data-v="m"]'); click('#strip [data-act="cqkey"][data-v="7"]');
+    eq('the keys spell a name', Q().q.typed, 'C♯m7');
+    click('#strip [data-act="cqkey"][data-v="del"]');
+    eq('⌫ takes the last part off', Q().q.typed, 'C♯m');
+    click('#strip [data-act="cqkey"][data-v="maj"]'); click('#strip [data-act="cqkey"][data-v="del"]');
+    eq('a word comes off whole', Q().q.typed, 'C♯m');
+    x = Q().q; CQ.typed(chordName(x.root, x.type)); click('#strip [data-act="cqcheck"]');
+    eq('typing the right name scores', Q().ok, 1);
+    quizNext(); render(); x = Q().q;
+    CQ.typed('nonsense'); click('#strip [data-act="cqcheck"]');
+    eq('something it can’t read isn’t scored', Q().ok + Q().bad, 1);
+    has('it says how to write one', txt('#toast'), 'Start with the root');
+    CQ.typed(pn(noteName((x.root + 1) % 12)) + CHORDS[x.type].sym); click('#strip [data-act="cqcheck"]');
+    eq('the wrong root is wrong', Q().bad, 1);
+    click('[data-act="qstop"]');
+    // notes, or bare dots
+    click('[data-act="cqcfg"][data-k="show"][data-v="note"]'); click('[data-act="qstart"]'); x = Q().q;
+    eq('as notes: plain dots with note names', x.shape.every(n => { const d = q(`.cell[data-s="${n.s}"][data-f="${n.f}"] .dot.cqn`); return d && /^[A-G]/.test(d.textContent); }), true);
+    click('[data-act="qstop"]');
+    click('[data-act="cqcfg"][data-k="show"][data-v="none"]'); click('[data-act="qstart"]'); x = Q().q;
+    eq('dots only: no labels', x.shape.every(n => { const d = q(`.cell[data-s="${n.s}"][data-f="${n.f}"] .dot.cqn`); return d && d.textContent === ''; }), true);
+    click('[data-act="qskip"]');
+    eq('a skip counts as a miss', Q().bad, 1);
+    click('[data-act="qstop"]');
+    click('[data-act="cqcfg"][data-k="set"][data-v="tri"]'); click('[data-act="qstart"]');
+    let triOk = true; for (let k = 0; k < 30; k++) { quizNext(); triOk = triOk && CQ.pool('tri').includes(Q().q.type); }
+    eq('triads only: only triads', triOk, true);
+    click('[data-act="qstop"]');
+    Object.assign(S().quizCfg, {type:'find-note', cq:{set:'sev', show:'iv', ans:'mc'}});
+  });
   run('play along: loop', () => {
     tab('practice');
     const F = window.fretboardAtlas, S = () => F.state, A = window.__audio;

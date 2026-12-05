@@ -1260,3 +1260,12 @@ label.aimp{cursor:pointer}
 .tltmrow .tlhead{justify-content:space-between}
 .tltmrow .tlhead .chip{font-size:11px; padding:2px 8px}
 .tmbar .tmbpm{min-width:72px; text-align:center; font-variant-numeric:tabular-nums}
+/* Name the chord: plain dots when the chord is shown as notes or bare; the build-it keys and the answer line */
+.dot.cqn{background:#fff; color:#111; box-shadow:0 0 0 2px var(--wood-a), 0 2px 5px rgba(0,0,0,.55); font-size:calc(var(--dot) * .42); font-weight:750}
+.cqbuild{display:flex; flex-direction:column; gap:4px; width:100%}
+.cqentry{display:flex; gap:4px; align-items:center}
+.cqentry input{flex:1; min-width:0; max-width:220px; height:34px; font-size:16px; font-weight:700}
+.cqkeys{display:flex; flex-wrap:wrap; gap:4px}
+.cqkeys .qa{min-width:40px; height:34px; font-size:14px; font-weight:700}
+.cqres{display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; width:100%; font-size:14px}
+.cqres small{color:var(--muted)}

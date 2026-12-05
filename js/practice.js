@@ -136,7 +136,8 @@ const QUIZ_TYPES = {
   'name-interval': {name:'Name the interval', desc:'Two dots are shown and played. Name the distance from the root.', plays:true},
   'ear-interval':  {name:'Hear the interval', desc:'Two notes play, low then high. Name the interval.', ear:true},
   'ear-chord':     {name:'Hear the chord',    desc:'A chord plays. Name its quality.', ear:true},
-  'ear-find':      {name:'Hear it, find it',  desc:'The root is shown and played, then a second note. Tap it.', ear:true}
+  'ear-find':      {name:'Hear it, find it',  desc:'The root is shown and played, then a second note. Tap it.', ear:true},
+  'name-chord':    {name:'Name the chord',    desc:'A chord shape is shown and played. Name it, root and all.', plays:true},
 };
 const EAR_CHORDS = [['maj','Major'], ['min','Minor'], ['7','Dominant 7'], ['maj7','Major 7'], ['m7','Minor 7'], ['m7b5','Half-dim'], ['dim','Diminished'], ['aug','Augmented']];
 /* play the current ear question (always audible, even with tap sounds muted) */
@@ -147,6 +148,7 @@ function quizPlayNow(){
   if (quiz.type === 'ear-interval') { pluck(q.rootMidi, 0, true); pluck(q.rootMidi + q.iv, 0.75, true); }
   else if (quiz.type === 'ear-chord') strumMidis(chordMidis(q.root, EAR_CHORDS[q.ci][0]), 0.045, true);
   else if (quiz.type === 'ear-find') { pluck(tun[q.root.s] + q.root.f, 0, true); pluck(q.targetMidi, 0.8, true); }
+  else if (quiz.type === 'name-chord') ChordQuiz.play();
   else if (quiz.type === 'name-interval') { const rm = tun[q.root.s] + q.root.f; pluck(rm, 0, true); pluck(rm + q.iv, 0.75, true); }      // the root, then the interval above it
 }
 const QUIZ_RANGES = {'0-5':[0, 5], '0-12':[0, 12], '0-24':[0, 24]};
@@ -164,7 +166,7 @@ const qIn = (s, f) => { const [lo, hi] = QUIZ_RANGES[quiz.range]; return f >= lo
 const ivLabel = iv => pl(INTERVALS[iv]);
 function quizStart(opts){
   const cfg = state.quizCfg, len = QUIZ_LENGTHS[cfg.length];
-  quiz = Object.assign({type:cfg.type, range:cfg.range, pool:cfg.pool, ivs:(cfg.ivs || POOL_CORE).slice(), focus:cfg.focus || 'random', mode:len.mode, limit:len.n || 0, secs:len.s || 0,
+  quiz = Object.assign({type:cfg.type, range:cfg.range, pool:cfg.pool, ivs:(cfg.ivs || POOL_CORE).slice(), focus:cfg.focus || 'random', cq:ChordQuiz.clean(cfg.cq), mode:len.mode, limit:len.n || 0, secs:len.s || 0,
     n:0, ok:0, bad:0, t0:Date.now(), endsAt:len.mode === 'time' ? Date.now() + len.s * 1000 : 0, q:null, flash:null, reveal:null, lock:false}, opts || {});
   if (quiz.mode === 'session') { quiz.limit = 0; quiz.endsAt = 0; }
   state.pinView = null; state.compare = null;
@@ -181,7 +183,10 @@ function quizNext(){
   const pickIv = () => agg ? weightedPick(pool, iv => W(agg.ivs.get(iv))) : rnd(pool);
   const pickCell = list => agg ? weightedPick(list, c => W(agg.cells.get(c.s + ':' + c.f))) : rnd(list);
   for (let tries = 0; tries < 60; tries++) {
-    if (quiz.type === 'ear-interval') {
+    if (quiz.type === 'name-chord') {
+      const q = ChordQuiz.next(agg, last, W); if (!q) continue;
+      quiz.q = q;
+    } else if (quiz.type === 'ear-interval') {
       const iv = pickIv(), rootMidi = 45 + Math.floor(Math.random() * 15);   // A2..B3
       if (last && last.iv === iv && tries < 30) continue;
       quiz.q = {iv, rootMidi, rpc:mod(rootMidi)};
@@ -226,6 +231,7 @@ function quizPrompt(){
     case 'find-interval': return `Find the <b>${ivLabel(q.iv)}</b> of ${pn(noteName(q.rpc))}`;
     case 'ear-interval': return 'Listen: which interval is that?';
     case 'ear-chord': return 'Listen: what kind of chord is that?';
+    case 'name-chord': return 'Name this chord';
     case 'ear-find': return `Listen: ${pn(noteName(q.rpc))}, then a higher note. Tap it.`;
     default: return `Interval from ${pn(noteName(q.rpc))} to the ?`;
   }
@@ -237,7 +243,7 @@ function quizFlash(s, f, ok){
 function quizScored(){
   quiz.n++;
   if (quiz.mode === 'count' && quiz.n >= quiz.limit) { setTimeout(() => quizEnd(), 500); return; }
-  setTimeout(() => { if (quiz) { quizNext(); render(); } }, quiz.reveal && !quiz.reveal.ok ? 900 : 500);
+  setTimeout(() => { if (quiz) { quizNext(); render(); } }, quiz.reveal && !quiz.reveal.ok ? (quiz.type === 'name-chord' ? 2600 : 900) : 500);
 }
 function quizTap(s, f){
   if (!quiz || quiz.lock || !qIn(s, f)) return;
@@ -311,6 +317,7 @@ function quizDot(s, f){
   if (fl && fl.s === s && fl.f === f && !fl.ok) return '<span class="dot qbad" aria-label="wrong">✕</span>';
   const pc = mod(TUNINGS[state.tuning].midi[s] + f), name = pn(noteName(pc));
   const root = (c) => c && c.s === s && c.f === f;
+  if (quiz.type === 'name-chord') return ChordQuiz.dot(s, f);
   if (quiz.type === 'ear-interval' || quiz.type === 'ear-chord') return '';
   if (quiz.type === 'ear-find') {
     if (root(q.root)) return `<span class="dot sv s1 root" style="--c:var(--i0)">${shapeSvg(1)}${state.labelMode === 'note' ? pn(noteName(q.rpc)) : 'R'}</span>`;
@@ -350,7 +357,7 @@ function quizStripHtml(){
   }).join('');
   const prog = quiz.mode === 'count' ? `${Math.min(quiz.n + 1, quiz.limit)}/${quiz.limit}` : `${quiz.n} done`;
   return `<span class="st-item"><small>Quiz · ${prog}</small><span>${quizPrompt()}</span></span>
-    ${answers ? `<span class="qanswers">${answers}</span>` : ''}
+    ${quiz.type === 'name-chord' ? ChordQuiz.strip() : answers ? `<span class="qanswers">${answers}</span>` : ''}
     ${QUIZ_TYPES[quiz.type].ear || QUIZ_TYPES[quiz.type].plays ? '<button type="button" class="ib" data-act="qreplay">▶ Hear again</button>' : ''}
     <span class="qscore"><b class="okc">✓ ${quiz.ok}</b> <b class="badc">✕ ${quiz.bad}</b></span>
     ${quiz.mode !== 'session' ? `<span class="t" data-quiz-time>${quiz.mode === 'time' ? fmt(quiz.endsAt - Date.now()) : fmt(Date.now() - quiz.t0)}</span>` : ''}
@@ -375,7 +382,8 @@ const FAMILIES = {
   all:{label:'Everything', types:null},
   notes:{label:'Note names', types:['find-note','name-note']},
   intervals:{label:'Intervals', types:['find-interval','name-interval','ear-find','ear-interval']},
-  ear:{label:'Ear training', types:['ear-interval','ear-chord','ear-find']}
+  ear:{label:'Ear training', types:['ear-interval','ear-chord','ear-find']},
+  chords:{label:'Chords', types:['name-chord','ear-chord']}
 };
 const ZONES = [[0, 4, 'Frets 0–4'], [5, 8, 'Frets 5–8'], [9, 12, 'Frets 9–12'], [13, 24, 'Frets 13–24']];
 function median(xs){ if (!xs.length) return 0; const s = xs.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 2)]; }
@@ -385,7 +393,7 @@ function quizAgg(family, only){
   const rows = answers.filter(a => (!types || types.includes(a.q)) && (!only || a.q === only));
   const bucket = () => ({n:0, ok:0, ms:[]});
   const add = (map, k, a) => { if (k == null) return; const b = map.get(k) || map.set(k, bucket()).get(k); b.n++; if (a.ok) b.ok++; if (a.ok && a.ms) b.ms.push(a.ms); };
-  const cells = new Map(), pcs = new Map(), strings = new Map(), zones = new Map(), ivs = new Map(), chords = new Map();
+  const cells = new Map(), pcs = new Map(), strings = new Map(), zones = new Map(), ivs = new Map(), chords = new Map(), cts = new Map();
   const tun = TUNINGS[state.tuning].midi;
   rows.forEach(a => {
     const hasCell = a.s != null && a.f != null && (a.tun || 'std') === state.tuning;
@@ -394,9 +402,10 @@ function quizAgg(family, only){
     if (a.q === 'find-note' || a.q === 'name-note') add(pcs, a.pc != null ? a.pc : pc, a);
     if (a.iv != null) add(ivs, a.iv, a);
     if (a.ci != null) add(chords, a.ci, a);
+    if (a.ct != null && CHORDS[a.ct]) add(cts, a.ct, a);
   });
   const okMs = rows.filter(a => a.ok && a.ms).map(a => a.ms);
-  return {rows, cells, pcs, strings, zones, ivs, chords, n:rows.length, ok:rows.filter(a => a.ok).length, med:median(okMs)};
+  return {rows, cells, pcs, strings, zones, ivs, chords, cts, n:rows.length, ok:rows.filter(a => a.ok).length, med:median(okMs)};
 }
 /* how weak something is: smoothed miss rate, plus a bump for answering slowly */
 function weakness(b, med){
@@ -416,13 +425,14 @@ function mixUps(family, only, limit = 6){
   const types = FAMILIES[family || 'all'].types, m = new Map();
   answers.forEach(a => {
     if (a.ok || a.as == null || (types && !types.includes(a.q)) || (only && a.q !== only)) return;
-    const kind = a.ci != null ? 'c' : a.iv != null ? 'i' : a.pc != null ? 'n' : null; if (!kind) return;
-    const key = kind + ':' + (kind === 'c' ? a.ci : kind === 'i' ? a.iv : a.pc) + ':' + a.as;
+    const kind = a.ct != null ? 'k' : a.ci != null ? 'c' : a.iv != null ? 'i' : a.pc != null ? 'n' : null; if (!kind) return;
+    if (kind === 'k' && a.as === a.ct) return;      // the right kind of chord on the wrong root isn't a mix-up of kinds
+    const key = kind + ':' + (kind === 'k' ? a.ct : kind === 'c' ? a.ci : kind === 'i' ? a.iv : a.pc) + ':' + a.as;
     m.set(key, (m.get(key) || 0) + 1);
   });
-  const nm = (kind, v) => kind === 'c' ? (EAR_CHORDS[v] || [0, '?'])[1] : kind === 'i' ? (v === 0 ? 'the root' : ivLabel(v)) : pn(noteName(v));
+  const nm = (kind, v) => kind === 'k' ? (CHORDS[v] ? CHORDS[v].sym || 'maj' : 'something else') : kind === 'c' ? (EAR_CHORDS[v] || [0, '?'])[1] : kind === 'i' ? (v === 0 ? 'the root' : ivLabel(v)) : pn(noteName(v));
   return [...m.entries()].filter(([, n]) => n >= 2).sort((x, y) => y[1] - x[1]).slice(0, limit)
-    .map(([key, n]) => { const [kind, t, as] = key.split(':'); return {kind, right:nm(kind, +t), as:nm(kind, +as), n}; });
+    .map(([key, n]) => { const [kind, t, as] = key.split(':'); return {kind, right:nm(kind, kind === 'k' ? t : +t), as:nm(kind, kind === 'k' ? as : +as), n}; });
 }
 /* ---- progress: the last week against the four before, a weekly line per measure, a bar per interval / chord / note, mix-ups ---- */
 let progSkill = 'all', progDim = null;      // the skill the charts show, the breakdown open
@@ -480,6 +490,7 @@ function progressHtml(fam, ag){
   const tun = TUNINGS[state.tuning].midi, dims = [
     ['iv', 'Intervals', B.ivs, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], iv => ivLabel(iv)],
     ['chord', 'Chords', B.chords, EAR_CHORDS.map((c, k) => k), ci => EAR_CHORDS[ci][1]],
+    ['ct', 'Chord names', B.cts, CHORD_ORDER, id => CHORDS[id].sym || 'maj'],
     ['note', 'Notes', B.pcs, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], pc => pn(noteName(pc))],
     ['string', 'Strings', B.strings, tun.map((m, s) => s).reverse(), s => `${strOrd(s)} · ${pn(noteName(tun[s]))}`],
     ['zone', 'Frets', B.zones, ZONES.map((z, k) => k), z => ZONES[z][2]]

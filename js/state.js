@@ -13,7 +13,7 @@ const DEF = {
   playCfg:{bpm:90, per:4, dir:'up', loop:false, tone:'ring'},     // playing a scale or arpeggio: tempo, notes per beat, direction, ring/staccato/muted
   metro:{bpm:80, beats:4, sub:1, accent:true, vol:0.8, clickMode:'all',
     gap:{on:false, play:2, rest:2}, ladder:{on:false, step:5, bars:4, max:140}},
-  quizCfg:{type:'find-note', range:'0-12', pool:'core', length:'q10'},
+  quizCfg:{type:'find-note', range:'0-12', pool:'core', length:'q10', cq:{set:'sev', show:'iv', ans:'mc'}},
   backing:{source:'prog', key:0, minor:false, prog:0, sevenths:false, style:'color', bpc:1, pattern:'strum1', drums:true, click:false, follow:true, vol:0.8},
   drone:{root:2, fifth:true, vol:0.35},
   ttCfg:{step:4, need:3, slips:2, judge:'me', strict:'normal', bars:2}, ttLast:null, micCal:null, avDelay:0,

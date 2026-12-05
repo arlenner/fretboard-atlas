@@ -176,6 +176,7 @@ function renderStrip(){
     <button type="button" class="ib" data-act="mtoggle" aria-label="${metro.on ? 'Stop' : 'Start'} metronome">${metro.on ? '■' : '▶'} <span data-bpm-out>${state.metro.bpm}</span> bpm</button></span>`;
   if (focusOn()) h += `<button type="button" class="ib focus-x" data-act="focusoff">✕ Exit focus</button>`;
   el.innerHTML = h;
+  if (quiz) ChordQuiz.after();
 }
 
 let lessonArmed = false, lessonTimer = null, revArmed = false, revTimer = null;
@@ -317,9 +318,10 @@ function renderPractice(){
     <div class="row">${quiz && quiz.mode !== 'session'
       ? '<button type="button" class="btn primary big-btn" data-act="qstop">End quiz</button>'
       : '<button type="button" class="btn primary big-btn" data-act="qstart">▶ Start quiz</button>'}</div>
-    ${fold('quiz', 'Adjust', `frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${Object.keys(QUIZ_RANGES).map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
+    ${fold('quiz', 'Adjust', `${qc.type === 'name-chord' ? ChordQuiz.cfgSummary(ChordQuiz.clean(qc.cq)) + ' · ' : ''}frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${Object.keys(QUIZ_RANGES).map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
       </div>
     ${isIv ? `<div class="row"><span class="rl">Intervals</span>${POOL_ALL.map(iv => `<button type="button" class="chip tog${qc.ivs.includes(iv) ? ' sel' : ''}" data-act="qiv" data-v="${iv}" aria-pressed="${qc.ivs.includes(iv)}" title="${intervalName(iv)}">${ivLabel(iv)}</button>`).join('')}<button type="button" class="btn" data-act="qpool" data-v="core" title="${POOL_CORE.map(ivLabel).join(' ')}">Core</button><button type="button" class="btn" data-act="qpool" data-v="all">All</button></div>` : ''}
+    ${qc.type === 'name-chord' ? ChordQuiz.cfgHtml(ChordQuiz.clean(qc.cq)) : ''}
     <div class="row"><span class="rl">Length</span><div class="seg">${Object.entries(QUIZ_LENGTHS).map(([k, l]) => `<button type="button" data-act="qlen" data-v="${k}" aria-pressed="${qc.length === k}">${l.label}</button>`).join('')}</div></div>
     <div class="row"><span class="rl">Questions</span><div class="seg">
       <button type="button" data-act="qfocus" data-v="random" aria-pressed="${(qc.focus || 'random') === 'random'}">Random</button>
@@ -490,6 +492,10 @@ function handlePractice(act, b){
     case 'qstop': quizEnd(); return true;
     case 'qans': quizAnswer(+v); return true;
     case 'qreplay': quizPlay(); return true;
+    case 'cqcfg': ChordQuiz.setCfg(b.dataset.k, v); render(); return true;
+    case 'cqpick': ChordQuiz.pick(v); return true;
+    case 'cqkey': ChordQuiz.key(v); return true;
+    case 'cqcheck': ChordQuiz.check(); return true;
     case 'micallow': micAllowFlow(); return true;
     case 'avlag': state.avDelay = Math.max(0, Math.min(600, Math.round(avLag() * 1000) + +v)); save(); render(); return true;
     case 'avcal': if (!avCal) avCalStart(); return true;
@@ -584,11 +590,13 @@ function handlePractice(act, b){
         else if (quiz.type === 'name-note') recAnswer({ok:false, s:q.cell.s, f:q.cell.f, pc:q.pc, skip:true});
         else if (quiz.type === 'name-interval') recAnswer({ok:false, s:q.target.s, f:q.target.f, iv:q.iv, skip:true});
         else if (quiz.type === 'ear-chord') recAnswer({ok:false, ci:q.ci, skip:true});
+        else if (quiz.type === 'name-chord') recAnswer({ok:false, ct:q.type, root:q.root, skip:true});
         else { const c = q.targets && q.targets[0]; recAnswer(Object.assign({ok:false, iv:q.iv, skip:true}, c ? {s:c.s, f:c.f} : {})); }
       }
       quiz.bad++; quiz.lock = true;
       if (quiz.type === 'name-note') quiz.reveal = {ok:false, picked:-1};
       else if (quiz.type === 'name-interval') quiz.reveal = {ok:false, picked:-1};
+      else if (quiz.type === 'name-chord') quiz.reveal = {ok:false, said:'skip'};
       quizScored(); render(); return true;
     case 'lpoolall': {
       const all = {scale:LESSON_SCALE_GROUPS.flatMap(g => g[1]), chord:LESSON_CHORD_GROUPS().flatMap(g => g[1]), quiz:Object.keys(QUIZ_TYPES)}[b.dataset.k];
@@ -884,3 +892,6 @@ window.fretboardAtlas = {get state(){ return state; }, tapDest:tbTapDest, tbMerg
   // test seam: a mic-judged tempo test without opening a microphone (grid and onsets are supplied by the test)
   ttBeginSim:(bpm) => { tt = {key:'free', title:'Sim', bpm, start:bpm, streak:0, slips:0, best:null, passes:[], t0:Date.now(), prev:null, auto:true, lastPass:null, passBar:0}; metro.grid = []; micT.onsets = []; render(); }};
 
+/* the Name the chord quiz's typing box: what's typed is kept as it changes, and Enter checks it */
+document.addEventListener('input', e => { if (e.target.id === 'cqIn') ChordQuiz.typed(e.target.value); });
+document.addEventListener('keydown', e => { if (e.target.id === 'cqIn' && e.key === 'Enter') { e.preventDefault(); ChordQuiz.typed(e.target.value); ChordQuiz.check(); } });
