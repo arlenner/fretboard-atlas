@@ -10,7 +10,13 @@ const Mastery = (() => {
     {id:'notes', name:'Note names', types:['find-note', 'name-note'], ms:2500, run:['name-note', 'find-note'], unit:'frets'},
     {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval'], unit:'frets'},
     {id:'chords', name:'Chords', types:['name-chord'], ms:7000, run:['name-chord'], unit:'root areas'},
-    {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'areas'}];
+    {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'areas'},
+    {id:'ear', name:'Ear', types:['ear-interval', 'ear-chord'], ms:0, run:[], unit:'sounds'}];
+  /* the Ear layer isn't on the neck: each interval and each chord quality is a slot, graded like a fret. Its two groups
+     stand in for areas, so the bars, the gaps and "Work on the gaps" work the same way. */
+  const EAR = () => [
+    {name:'Intervals', type:'ear-interval', field:'iv', ms:4000, units:POOL_ALL.map(iv => ({k:iv, lab:ivLabel(iv)}))},
+    {name:'Chords', type:'ear-chord', field:'ci', ms:5000, units:EAR_CHORDS.map((c, k) => ({k, lab:c[1]}))}];
   const LV = ['Not yet', 'Learning', 'Solid', 'Mastered'], WEIGHT = [0, 0.25, 0.6, 1];
   const layer = id => LAYERS.find(l => l.id === id) || LAYERS[0];
   function cfg(){
@@ -76,7 +82,15 @@ const Mastery = (() => {
     const key = [id, top(), state.tuning, answers.length, practiceLog.length, Object.keys((review && review.items) || {}).length, Math.floor(Date.now() / 36e5)].join('|');
     if (memo && memo[id] && memo[id].key === key) return memo[id];
     const Z = zones(), v = {id, key, zones:Z.map(z => ({z, cnt:[0, 0, 0, 0], fading:0, total:0, score:0}))};
-    if (id === 'scales') {
+    if (id === 'ear') {
+      const now = Date.now();
+      v.zones = EAR().map(G => {
+        const by = new Map(); answers.forEach(a => { if (a.q === G.type && a[G.field] != null) (by.get(a[G.field]) || by.set(a[G.field], []).get(a[G.field])).push(a); });
+        const zz = {z:[0, 0, G.name], type:G.type, cnt:[0, 0, 0, 0], fading:0, total:0, score:0, items:[]};
+        G.units.forEach(u => { const c = grade(by.get(u.k) || [], G.ms, now); zz.items.push(Object.assign({lab:u.lab}, c)); zz.cnt[c.lvl]++; zz.total++; if (c.fading) zz.fading++; zz.score += score(c); });
+        zz.score /= zz.total; return zz;
+      });
+    } else if (id === 'scales') {
       v.areas = scaleAreas();
       v.areas.forEach((a, k) => { const zz = v.zones[k]; zz.cnt[a.lvl]++; zz.total = 1; zz.fading = a.fading ? 1 : 0; zz.score = score(a); zz.area = a; });
     } else {
@@ -103,6 +117,8 @@ const Mastery = (() => {
   function gapText(id, g){
     if (!g) return 'Every area here is mastered.';
     const c = g.zz.cnt, bits = [c[1] && `${c[1]} shaky`, g.zz.fading && `${g.zz.fading} fading`, c[0] && `${c[0]} not tried yet`].filter(Boolean);
+    if (id === 'ear') { const weak = g.zz.items.filter(x => x.lvl === 1 || x.fading).map(x => x.lab).slice(0, 3);
+      return `Next: ${g.zz.z[2].toLowerCase()}${weak.length ? ' · ' + weak.join(', ') : bits.length ? ' · ' + bits.join(', ') : ''}`; }
     return id === 'scales' ? `Next: ${zName(g.zz.z)}${g.zz.area && g.zz.area.clean ? ` · clean at ${g.zz.area.clean} bpm so far` : g.zz.cnt[0] ? ' · not played yet' : ''}` : `Next: ${zName(g.zz.z)}${bits.length ? ' · ' + bits.join(', ') : ''}`;
   }
 
@@ -112,8 +128,14 @@ const Mastery = (() => {
   function start(id){
     id = id || cfg().layer;
     const L = layer(id), g = gaps(id);
-    if (!g) { toast(`${L.name}: everything in frets 0–${top()} is mastered.${top() === 12 ? ' Try the whole neck.' : ''}`); return false; }
+    if (!g) { toast(id === 'ear' ? 'Ear: every interval and chord is mastered.' : `${L.name}: everything in frets 0–${top()} is mastered.${top() === 12 ? ' Try the whole neck.' : ''}`); return false; }
     const z = g.zz.z;
+    if (id === 'ear') {
+      state.tab = 'practice'; state.ptab = 'neck';
+      quizStart({type:g.zz.type, range:'0-12', ivs:POOL_ALL.slice(), focus:'weak', mode:'count', limit:10, secs:0, endsAt:0, gap:id});
+      toast(`Ear, ${z[2].toLowerCase()}: 10 questions, leaning on what you miss`);
+      return true;
+    }
     if (id === 'scales') return drillStart(z);
     const lo = id === 'chords' ? Math.max(0, z[0] - 1) : z[0], hi = id === 'chords' ? Math.min(24, z[1] + 2) : z[1], key = lo + '-' + hi;    // chord shapes need a little room
     if (!QUIZ_RANGES[key]) QUIZ_RANGES[key] = [lo, hi];
@@ -185,7 +207,7 @@ const Mastery = (() => {
   /* ---- drawing ---- */
   // the map steps aside for anything else using the neck: a quiz, the heatmap, a guided lesson, a loop being followed
   const drillOn = () => !!drill && cfg().layer === 'scales';
-  const on = () => state.tab === 'practice' && !pvOn() && pgroup(state.ptab) === 'neck' && !quiz && !heatOn && !guide && !followView() && !loopShape() && (cfg().show || drillOn());
+  const on = () => state.tab === 'practice' && !pvOn() && pgroup(state.ptab) === 'neck' && !quiz && !heatOn && !guide && !followView() && !loopShape() && cfg().layer !== 'ear' && (cfg().show || drillOn());      // Ear has nothing to draw on the neck
   // the drill's degree on a fret, if that fret is in its position (only once shown; the first note always)
   function dDeg(s, f){
     const d = drill, first = s === 0 && f === d.pos.f;
@@ -227,17 +249,19 @@ const Mastery = (() => {
     const how = {notes:'Mastered: 9 of your last 10 answers on that fret right, typically under 2.5 s. Solid: 3 in 4 right. Fading: solid or better, but not tested in 3 weeks.',
       ivs:'Mastered: 9 of your last 10 right on that fret, typically under 3.5 s. Solid: 3 in 4 right. Fading: not tested in 3 weeks.',
       chords:'Each chord counts for the string its root is on, in its area of the neck. Mastered: 9 of your last 10 right, typically under 7 s. Solid: 3 in 4 right.',
+      ear:'Each interval and chord quality is graded on its own, from Hear the interval and Hear the chord. Mastered: 9 of your last 10 right, typically within 4 s (5 s for chords). Solid: 3 in 4 right. Fading: not heard in 3 weeks.',
       scales:'The drill names a random scale and position in your weakest area. An area is solid once a position there is clean at 80 bpm (in the drill or a tempo test), or you’ve rated it well twice; mastered at 110 bpm or once you know it. Fading: not played in 3 weeks.'}[c.layer];
+    const ear = c.layer !== 'ear' ? '' : v.zones.map(zz => `<div class="mchips"><span class="rl">${zz.z[2]}</span>${zz.items.map(x => `<span class="mchip m${x.lvl}${x.fading ? ' mf' : ''}" title="${LV[x.lvl]}${x.fading ? ', fading' : ''}${x.n ? `: ${x.ok} of the last ${x.n} right` : ''}">${x.lab}${x.n ? `<small>${x.ok}/${x.n}</small>` : ''}</span>`).join('')}</div>`).join('');
     const pool = c.layer === 'scales' ? `<div class="row"><span class="rl">Drill from</span><div class="seg">${[['common', 'Common scales'], ['all', 'Every scale']].map(([k, t]) => `<button type="button" data-act="mpool" data-v="${k}" aria-pressed="${c.pool === k}">${t}</button>`).join('')}</div></div>` : '';
     return `<div class="card mastery">
-      <div class="row" style="justify-content:space-between"><b>Mastering the neck</b><span class="info">${c.layer === 'scales' ? 'any scale, any key · ' : ''}frets 0–${top()}</span></div>
+      <div class="row" style="justify-content:space-between"><b>Mastering the neck</b><span class="info">${c.layer === 'ear' ? 'by ear, in any key' : `${c.layer === 'scales' ? 'any scale, any key · ' : ''}frets 0–${top()}`}</span></div>
       ${tabs}${drillOn() ? drillCard() : ''}
       <div class="mhead"><b>${v.pct}%</b><span>${v.cnt[3]} of ${v.total} ${L.unit} mastered</span></div>
       ${bar(v.cnt, v.total || 1)}${counts}
-      <div class="mzones">${rows}</div>
+      <div class="mzones">${rows}</div>${ear}
       <div class="row"><button type="button" class="btn primary big-btn" data-act="mgo"${g ? '' : ' disabled'}>${c.layer === 'scales' ? (drillOn() ? '▶ New scale, weakest area' : '▶ Drill a random scale') : '▶ Work on the gaps'}</button><span class="opt-note">${gapText(c.layer, g)}</span></div>${pool}
-      <div class="row"><div class="seg">${[['12', 'Frets 0–12'], ['24', 'Whole neck']].map(([k, t]) => `<button type="button" data-act="mspan" data-v="${k}" aria-pressed="${c.span === k}">${t}</button>`).join('')}</div>
-        <label class="chk"><input type="checkbox" data-act="mshow"${c.show ? ' checked' : ''}> Show on the neck</label></div>
+      ${c.layer === 'ear' ? '' : `<div class="row"><div class="seg">${[['12', 'Frets 0–12'], ['24', 'Whole neck']].map(([k, t]) => `<button type="button" data-act="mspan" data-v="${k}" aria-pressed="${c.span === k}">${t}</button>`).join('')}</div>
+        <label class="chk"><input type="checkbox" data-act="mshow"${c.show ? ' checked' : ''}> Show on the neck</label></div>`}
       <span class="opt-note tip">${how}</span>
     </div>`;
   }

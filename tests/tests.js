@@ -1235,7 +1235,7 @@
     window.__sectionTest = true; S().ptab = 'today'; tab('practice'); S().ptab = 'neck'; render();
     eq('Practice opens on the neck', q('.ptabs [aria-selected=true]').dataset.v, 'neck');
     has('the mastery card', txt('.mastery'), '2 of 78 frets mastered');
-    eq('a layer per skill', qa('[data-act="mlayer"]').length, 4);
+    eq('a layer per skill', qa('[data-act="mlayer"]').length, 5);
     has('guided lessons sit beside it', txt('.practice'), 'Guided lessons');
     eq('drawn on the neck: mastered', !!q('.cell[data-s="0"][data-f="5"] .dot.mst.m3'), true);
     eq('learning', !!q('.cell[data-s="2"][data-f="2"] .dot.mst.m1'), true);
@@ -1294,6 +1294,21 @@
       click('.mastery [data-act="mdstop"]'); eq('Stop ends it', M.drill(), null);
       S().metro.bpm = bpm0; }
     practiceLog = pl; review = rv;
+    { const k4 = answers; answers = [];
+      for (let k = 0; k < 10; k++) answers.push({t:now - k * 1000, q:'ear-interval', tun:'std', ms:2000, ok:true, iv:7});
+      answers.push({t:now, q:'ear-interval', tun:'std', ms:3000, ok:false, iv:6, as:5});
+      for (let k = 0; k < 3; k++) answers.push({t:now - k * 1000, q:'ear-chord', tun:'std', ms:3000, ok:true, ci:0});
+      click('[data-act="mlayer"][data-v="ear"]');
+      const ev = M.view('ear');
+      eq('ear: each interval and chord quality is a slot', [ev.total, ev.cnt[3], ev.cnt[2], ev.cnt[1]].join(), '19,1,1,1');
+      eq('the neck stays as it was', [Mastery.on(), !!q('.dot.mst')].join(), 'false,false');
+      eq('a chip for each', qa('.mastery .mchip').length, 19);
+      eq('the 5th shows mastered', !!qa('.mastery .mchip.m3').find(e => e.textContent.startsWith(ivLabel(7))), true);
+      eq('no fret span on this layer', !!q('.mastery [data-act="mspan"]'), false);
+      has('says what to work on', txt('.mastery'), 'Next: intervals · ' + ivLabel(6));
+      click('.mastery [data-act="mgo"]');
+      eq('the gaps quiz is by ear, weak spots first, every interval', [quiz && quiz.type, quiz && quiz.gap, quiz && quiz.focus, quiz && quiz.ivs.length].join(), 'ear-interval,ear,weak,11');
+      quizEnd(true); answers = k4; }
     click('[data-act="mlayer"][data-v="notes"]');
     q('.mastery [data-act="mshow"]').click(); eq('Show on the neck can be turned off', !!q('.dot.mst'), false);
     q('.mastery [data-act="mshow"]').click(); eq('and back on', !!q('.dot.mst'), true);

@@ -1301,3 +1301,12 @@ label.aimp{cursor:pointer}
 .dot.mdr{background:#ece8df; color:#16130e}
 .dot.mdr.mr{background:var(--l0); border-radius:26%}
 .dot.mdr.m1st{box-shadow:0 0 0 3px #fff, 0 1px 4px rgba(0,0,0,.6)}
+/* Ear layer (js/mastery.js): one chip per interval and chord quality, coloured by level */
+.mchips{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+.mchips .rl{flex-basis:100%}
+.mchip{display:inline-flex; align-items:baseline; gap:5px; padding:4px 9px; border-radius:7px; font-size:13px; font-weight:650; border:1.5px solid var(--line, #ccc); color:var(--ink, inherit)}
+.mchip small{font-weight:500; opacity:.75; font-variant-numeric:tabular-nums}
+.mchip.m1{border-color:var(--m1); background:color-mix(in srgb, var(--m1) 18%, transparent)}
+.mchip.m2{border-color:var(--m2); background:color-mix(in srgb, var(--m2) 22%, transparent)}
+.mchip.m3{border-color:var(--m3); background:var(--m3); color:#fff}
+.mchip.mf{border-style:dashed; opacity:.7}

@@ -178,7 +178,7 @@ function quizNext(){
   quiz.reveal = null; quiz.lock = false; quiz.lastT = null;
   const tun = TUNINGS[state.tuning].midi;
   // "weak spots first": weight choices by how often you miss them (unseen things get a middling weight)
-  const agg = quiz.focus === 'weak' ? quizAgg('all') : null;
+  const agg = quiz.focus === 'weak' ? quizAgg(quiz.gap === 'ear' ? 'ear' : 'all') : null;      // the Ear layer's gaps go by what you hear, not what you find
   const W = b => { const w = weakness(b, agg.med); return 0.15 + w * w * 8; };   // missed ≈ 2× unseen, solid ≈ ⅙ of unseen
   const pickIv = () => agg ? weightedPick(pool, iv => W(agg.ivs.get(iv))) : rnd(pool);
   const pickCell = list => agg ? weightedPick(list, c => W(agg.cells.get(c.s + ':' + c.f))) : rnd(list);
