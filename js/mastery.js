@@ -14,7 +14,8 @@ const Mastery = (() => {
   const LV = ['Not yet', 'Learning', 'Solid', 'Mastered'], WEIGHT = [0, 0.25, 0.6, 1];
   const layer = id => LAYERS.find(l => l.id === id) || LAYERS[0];
   function cfg(){
-    const c = state.mastery = Object.assign({layer:'notes', span:'12', show:true}, state.mastery || {});
+    const c = state.mastery = Object.assign({layer:'notes', span:'12', show:true, pool:'common'}, state.mastery || {});
+    if (c.pool !== 'all') c.pool = 'common';
     if (!LAYERS.some(l => l.id === c.layer)) c.layer = 'notes';
     if (c.span !== '24') c.span = '12';
     c.show = c.show !== false;
@@ -113,7 +114,7 @@ const Mastery = (() => {
     const L = layer(id), g = gaps(id);
     if (!g) { toast(`${L.name}: everything in frets 0–${top()} is mastered.${top() === 12 ? ' Try the whole neck.' : ''}`); return false; }
     const z = g.zz.z;
-    if (id === 'scales') return scaleGo(z);
+    if (id === 'scales') return drillStart(z);
     const lo = id === 'chords' ? Math.max(0, z[0] - 1) : z[0], hi = id === 'chords' ? Math.min(24, z[1] + 2) : z[1], key = lo + '-' + hi;    // chord shapes need a little room
     if (!QUIZ_RANGES[key]) QUIZ_RANGES[key] = [lo, hi];
     const type = L.run[runs++ % L.run.length];
@@ -122,28 +123,88 @@ const Mastery = (() => {
     toast(`${L.name}, ${zName(z)}: 10 questions, leaning on what you miss`);
     return true;
   }
-  function scaleGo(z){
-    const M = mainScale();
-    if (!M) { toast('Put a scale on the neck first (Explore), then come back: its positions are what this layer tracks.'); return false; }
-    const L = state.layers[0], ps = scalePositions(L).filter(p => p.f >= z[0] && p.f <= z[1]);
-    if (!ps.length) { toast(`${scaleTitle(L.root, L.type)} has no position starting in ${zName(z)}.`); return false; }
-    L.pos = {s:0, f:ps[0].f, style:(L.pos && L.pos.style) || 'box'}; setAnchor(L); L.visible = true;
-    state.tab = 'practice'; state.ptab = 'time'; render();
-    toast(`${scaleTitle(L.root, L.type)}, ${zName(z)}, is on the neck. Run a tempo test: its clean speed is what counts.`);
+  /* ---- scale drill: a random scale in the weakest area, named but not shown (only its first note), played from memory
+     at the click's tempo and marked clean or not. It logs a tempo entry like the tempo test, so it feeds this layer, and
+     it never touches what Explore has on the neck. ---- */
+  const COMMON = ['ionian', 'aeolian', 'dorian', 'mixolydian', 'lydian', 'phrygian', 'majPent', 'minPent', 'blues', 'harmMin', 'melMin'];
+  let drill = null;
+  const drillPool = () => cfg().pool === 'all' ? Object.keys(SCALES).filter(k => !SCALES[k].arp && k !== 'chromatic') : COMMON.filter(k => SCALES[k]);
+  const dItem = d => ({kind:'scale', root:d.root, type:d.type, pos:Object.assign({}, d.pos)});
+  // where a position can start in an area: on any scale note on the lowest string (the box spans 4 frets from there)
+  function starts(L, z){
+    const tun = tunNow(), labels = SCALES[L.type].labels, out = [];
+    for (let f = z[0]; f <= Math.min(z[1], 21); f++) { const k = labels.findIndex(l => mod(L.root + semi(l)) === mod(tun[0] + f)); if (k >= 0) out.push({f, label:labels[k]}); }
+    return out;
+  }
+  function drillNew(z){
+    const pool = drillPool(), st = state.lesson && state.lesson.cfg && state.lesson.cfg.style;
+    for (let t = 0; t < 80; t++) {
+      const L = {kind:'scale', root:Math.floor(Math.random() * 12), type:rnd(pool)}, ps = starts(L, z);
+      if (!ps.length) continue;
+      const p = rnd(ps);
+      if (drill && drill.type === L.type && drill.root === L.root && drill.pos.f === p.f) continue;
+      let style = st === 'box' ? 'box' : st === 'nps' ? 'nps' : rnd(['box', 'nps']);
+      if (style === 'nps' && !npsClean(L, p.f)) style = 'box';
+      drill = {root:L.root, type:L.type, pos:{s:0, f:p.f, style}, label:p.label, z, shown:false, t0:Date.now()};
+      return true;
+    }
+    return false;
+  }
+  function drillStart(z){
+    if (!drillNew(z)) { toast(`No scale fits ${zName(z)}.`); return false; }
+    state.tab = 'practice'; state.ptab = 'neck'; render();
+    toast(`Scale drill, ${zName(z)}: play it from memory, then mark it`);
     return true;
+  }
+  const dShape = () => drill ? scalePosFor(Object.assign({kind:'scale', hidden:[]}, dItem(drill))).shape : [];
+  function drillMark(how){
+    if (!drill) return;
+    if (how !== 'skip') {
+      const it = dItem(drill), bpm = state.metro.bpm, ok = how === 'clean';
+      logEntry({kind:'tempo', key:itemKey(it), title:logTitleFor(it), ms:Math.min(Date.now() - drill.t0, 600000), bpm, clean:ok ? bpm : null, test:{start:bpm, passes:1, judge:'me', drill:true}});
+      toast(ok ? `${scaleTitle(drill.root, drill.type)}: clean at ${bpm} bpm, logged` : `${scaleTitle(drill.root, drill.type)}: logged as not clean yet`);
+    }
+    const g = gaps('scales'); drillNew(g ? g.zz.z : drill.z);
+  }
+  function drillCard(){
+    const d = drill, nm = esc(scaleTitle(d.root, d.type)), tun = tunNow();
+    const first = `${pn(noteName(tun[0] + d.pos.f))}, the ${pl(d.label)}`;
+    return `<div class="mdrill">
+      <span class="rl">Scale drill · ${zName(d.z)}</span>
+      <div class="mdname">${nm}</div>
+      <span class="opt-note">${d.pos.style === 'nps' ? 'Three notes per string' : 'Box'} position from the ${strOrd(0)} string, fret ${d.pos.f} (${first}). Play it up and down with the click, from memory.</span>
+      <div class="row"><button type="button" class="btn${metro.on ? ' primary' : ''}" data-act="mtoggle">${metro.on ? '■ Click' : '▶ Click'}</button>${stepper('mbpm', `<span data-bpm-out>${state.metro.bpm}</span>`, 'tempo', 5)}<span>bpm</span>
+        <button type="button" class="btn" data-act="mdshow">${d.shown ? 'Hide it' : 'Show it'}</button></div>
+      <div class="row"><button type="button" class="btn primary" data-act="mdmark" data-v="clean">✓ Clean at <span data-bpm-out>${state.metro.bpm}</span></button>
+        <button type="button" class="btn" data-act="mdmark" data-v="miss">✕ Not yet</button>
+        <button type="button" class="btn" data-act="mdmark" data-v="skip">Skip</button>
+        <button type="button" class="btn" data-act="mdstop">Stop drill</button></div>
+    </div>`;
   }
 
   /* ---- drawing ---- */
   // the map steps aside for anything else using the neck: a quiz, the heatmap, a guided lesson, a loop being followed
-  const on = () => state.tab === 'practice' && !pvOn() && pgroup(state.ptab) === 'neck' && !quiz && !heatOn && !guide && !followView() && !loopShape() && cfg().show;
+  const drillOn = () => !!drill && cfg().layer === 'scales';
+  const on = () => state.tab === 'practice' && !pvOn() && pgroup(state.ptab) === 'neck' && !quiz && !heatOn && !guide && !followView() && !loopShape() && (cfg().show || drillOn());
+  // the drill's degree on a fret, if that fret is in its position (only once shown; the first note always)
+  function dDeg(s, f){
+    const d = drill, first = s === 0 && f === d.pos.f;
+    if (!d.shown && !first) return null;
+    if (d.shown && !dShape().some(n => n.s === s && n.f === f)) return null;
+    const iv = mod(tunNow()[s] + f - d.root);
+    return {lab:SCALES[d.type].labels.find(l => mod(semi(l)) === iv) || '', first};
+  }
   function dot(s, f){
     const v = view();
+    if (drillOn()) { const x = dDeg(s, f); if (!x) return '';
+      return `<span class="dot mdr${x.lab === '1' ? ' mr' : ''}${x.first ? ' m1st' : ''}" aria-label="${x.first ? 'start here, ' : ''}${esc(x.lab)}">${pl(x.lab)}</span>`; }
     if (v.id === 'scales') { const k = zoneOf(f); if (k < 0) return ''; const a = v.areas[k]; return `<span class="dot mst mz m${a.lvl}${a.fading ? ' mf' : ''}" aria-hidden="true"></span>`; }
     const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return '';
     return `<span class="dot mst${v.id === 'chords' ? ' mz' : ''} m${c.lvl}${c.fading ? ' mf' : ''}" aria-label="${LV[c.lvl]}${c.fading ? ', fading' : ''}"></span>`;
   }
   function tapText(s, f){
     const v = view(), where = `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(TUNINGS[state.tuning].midi[s] + f))}`;
+    if (drillOn()) { const x = dDeg(s, f); return x ? `${where} · the ${pl(x.lab)}${x.first ? ' · start here' : ''}` : where; }      // no hint about notes still hidden
     if (v.id === 'scales') { const k = zoneOf(f), a = k < 0 ? null : v.areas[k]; if (!a) return where;
       return `${zName(v.zones[k].z)} · ${LV[a.lvl]}${a.fading ? ', fading' : ''}${a.clean ? ` · clean at ${a.clean} bpm` : ''}${a.ms ? ` · ${Math.round(a.ms / 60000)} min played` : ''}`; }
     const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return where + (v.id === 'chords' ? ' · chords are tracked by their root, on the lower four strings' : '');
@@ -153,6 +214,7 @@ const Mastery = (() => {
   const chip = (l, t) => `<span><i class="mk m${l}"></i>${t}</span>`;
   function legend(){
     const v = view(), L = layer(v.id);
+    if (drillOn()) return `<span><b>Scale drill · ${esc(scaleTitle(drill.root, drill.type))}</b><span class="lg-tip"> · ${drill.shown ? 'the position, with each note’s degree' : 'only the first note shows: play the rest from memory'}</span></span>`;
     return `<span><b>Mastering the neck · ${L.name}</b><span class="lg-tip"> · ${v.cnt[3]} of ${v.total} ${L.unit} mastered</span></span>
       ${chip(3, 'mastered')}${chip(2, 'solid')}${chip(1, 'learning')}${chip(0, 'not yet')}<span><i class="mk m3 mf"></i>fading</span><span class="lg-tip">tap a fret for details</span>`;
   }
@@ -165,14 +227,15 @@ const Mastery = (() => {
     const how = {notes:'Mastered: 9 of your last 10 answers on that fret right, typically under 2.5 s. Solid: 3 in 4 right. Fading: solid or better, but not tested in 3 weeks.',
       ivs:'Mastered: 9 of your last 10 right on that fret, typically under 3.5 s. Solid: 3 in 4 right. Fading: not tested in 3 weeks.',
       chords:'Each chord counts for the string its root is on, in its area of the neck. Mastered: 9 of your last 10 right, typically under 7 s. Solid: 3 in 4 right.',
-      scales:'An area is solid once a scale position there is clean at 80 bpm in a tempo test, or you’ve rated it well twice; mastered at 110 bpm or once you know it. Fading: not played in 3 weeks.'}[c.layer];
+      scales:'The drill names a random scale and position in your weakest area. An area is solid once a position there is clean at 80 bpm (in the drill or a tempo test), or you’ve rated it well twice; mastered at 110 bpm or once you know it. Fading: not played in 3 weeks.'}[c.layer];
+    const pool = c.layer === 'scales' ? `<div class="row"><span class="rl">Drill from</span><div class="seg">${[['common', 'Common scales'], ['all', 'Every scale']].map(([k, t]) => `<button type="button" data-act="mpool" data-v="${k}" aria-pressed="${c.pool === k}">${t}</button>`).join('')}</div></div>` : '';
     return `<div class="card mastery">
-      <div class="row" style="justify-content:space-between"><b>Mastering the neck</b><span class="info">${c.layer === 'scales' && mainScale() ? esc(scaleTitle(mainScale().root, mainScale().type)) + ' and any other scale' : `frets 0–${top()}`}</span></div>
-      ${tabs}
+      <div class="row" style="justify-content:space-between"><b>Mastering the neck</b><span class="info">${c.layer === 'scales' ? 'any scale, any key · ' : ''}frets 0–${top()}</span></div>
+      ${tabs}${drillOn() ? drillCard() : ''}
       <div class="mhead"><b>${v.pct}%</b><span>${v.cnt[3]} of ${v.total} ${L.unit} mastered</span></div>
       ${bar(v.cnt, v.total || 1)}${counts}
       <div class="mzones">${rows}</div>
-      <div class="row"><button type="button" class="btn primary big-btn" data-act="mgo"${g ? '' : ' disabled'}>${c.layer === 'scales' ? '▶ Play the weakest area' : '▶ Work on the gaps'}</button><span class="opt-note">${gapText(c.layer, g)}</span></div>
+      <div class="row"><button type="button" class="btn primary big-btn" data-act="mgo"${g ? '' : ' disabled'}>${c.layer === 'scales' ? (drillOn() ? '▶ New scale, weakest area' : '▶ Drill a random scale') : '▶ Work on the gaps'}</button><span class="opt-note">${gapText(c.layer, g)}</span></div>${pool}
       <div class="row"><div class="seg">${[['12', 'Frets 0–12'], ['24', 'Whole neck']].map(([k, t]) => `<button type="button" data-act="mspan" data-v="${k}" aria-pressed="${c.span === k}">${t}</button>`).join('')}</div>
         <label class="chk"><input type="checkbox" data-act="mshow"${c.show ? ' checked' : ''}> Show on the neck</label></div>
       <span class="opt-note tip">${how}</span>
@@ -184,12 +247,16 @@ const Mastery = (() => {
     if (act === 'mspan') { c.span = v; save(); render(); return true; }
     if (act === 'mshow') { c.show = !!b.checked; save(); render(); return true; }
     if (act === 'mgo') { start(); render(); return true; }
+    if (act === 'mpool') { c.pool = v; save(); if (drillOn()) drillNew(drill.z); render(); return true; }
+    if (act === 'mdshow') { if (drill) drill.shown = !drill.shown; render(); return true; }
+    if (act === 'mdmark') { drillMark(v); render(); return true; }
+    if (act === 'mdstop') { drill = null; if (metro.on) metroStop(); render(); return true; }
     return false;
   }
 
   /* how much the chord quiz should lean on a root here: untried or shaky areas most, mastered ones least */
   function chordWeight(s, f){ const k = keyOf('chords', s, f), c = k && view('chords').cells.get(k); return !c ? 1 : [4, 3, 1.6, 1][c.lvl] * (c.fading ? 2 : 1); }
-  const api = {LAYERS, chordWeight, LV, cfg, grade, cells, scaleAreas, view, gaps, start, on, dot, tapText, legend, card, handle, zones};
+  const api = {LAYERS, chordWeight, drill:() => drill, drillNew, drillMark, LV, cfg, grade, cells, scaleAreas, view, gaps, start, on, dot, tapText, legend, card, handle, zones};
   if (window.fretboardAtlas) window.fretboardAtlas.mastery = api;
   return api;
 })();

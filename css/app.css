@@ -1295,3 +1295,9 @@ label.aimp{cursor:pointer}
 .mzone b{font-weight:700; white-space:nowrap}
 .mzone .mbar{height:8px}
 .mzone small{color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}
+/* scale drill (js/mastery.js): a named scale played from memory; only its first note shows until you ask */
+.mdrill{display:grid; gap:8px; padding:12px; border-radius:10px; background:color-mix(in srgb, var(--accent) 9%, transparent); border:1px solid color-mix(in srgb, var(--accent) 35%, transparent)}
+.mdname{font-size:22px; font-weight:750; line-height:1.15}
+.dot.mdr{background:#ece8df; color:#16130e}
+.dot.mdr.mr{background:var(--l0); border-radius:26%}
+.dot.mdr.m1st{box-shadow:0 0 0 3px #fff, 0 1px 4px rgba(0,0,0,.6)}

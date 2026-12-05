@@ -1277,6 +1277,22 @@
     click('[data-act="mlayer"][data-v="scales"]');
     eq('scales: an area is solid once clean at 80 bpm', M.view('scales').areas.map(a => a.lvl).join(), '0,2,0');
     has('and says how clean', txt('.mastery'), 'clean 95 bpm');
+    { const n0 = practiceLog.length, lay = JSON.stringify(S().layers), bpm0 = S().metro.bpm;
+      click('.mastery [data-act="mgo"]');
+      const d = M.drill();
+      eq('scales: the drill picks a scale in the weakest area', !!d && d.pos.f >= d.z[0] && d.pos.f <= d.z[1], true);
+      eq('it leaves Explore alone', JSON.stringify(S().layers), lay);
+      eq('only the first note shows', qa('.dot.mdr').length, 1);
+      eq('where the position starts', !!q(`.cell[data-s="0"][data-f="${d.pos.f}"] .dot.mdr.m1st`), true);
+      cell(1, d.pos.f + 1); eq('tapping gives nothing away', txt('#toast').includes('the '), false);
+      click('.mastery [data-act="mdshow"]'); eq('Show it reveals the position', qa('.dot.mdr').length > 10, true);
+      const key = itemKey({kind:'scale', root:d.root, type:d.type, pos:d.pos});
+      S().metro.bpm = 90; click('.mastery [data-act="mdmark"][data-v="clean"]');
+      const e = practiceLog[practiceLog.length - 1];
+      eq('marking it clean logs that tempo for the position', [practiceLog.length - n0, e.key, e.clean].join(), `1,${key},90`);
+      eq('and a new scale comes up, hidden', !!M.drill() && !M.drill().shown, true);
+      click('.mastery [data-act="mdstop"]'); eq('Stop ends it', M.drill(), null);
+      S().metro.bpm = bpm0; }
     practiceLog = pl; review = rv;
     click('[data-act="mlayer"][data-v="notes"]');
     q('.mastery [data-act="mshow"]').click(); eq('Show on the neck can be turned off', !!q('.dot.mst'), false);
