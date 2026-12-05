@@ -450,12 +450,14 @@ function progLine(id, weeks, key, max, ticks, fmt, title){
     <svg id="${id}svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(title)}, week by week. ${end ? esc(cap(end)) : ''}">${grid}${xl}<path d="${d}" class="pgline"/>${dots}</svg>
     <small class="pgcap" id="${id}cap" aria-live="polite">${end ? esc(cap(end)) : 'No answers in the last 12 weeks.'}</small></div>`;
 }
+/* the colour of a % right bar: red at 65% or less, green at 90% or more, and between them orange, yellow, then yellow-green */
+const pgColor = a => a <= 65 ? 'var(--bad)' : a >= 90 ? 'var(--ok)' : `hsl(${Math.round(28 + (a - 65) / 25 * 62)} 88% 50%)`;
 /* a bar per item in musical order: % right, with the typical time and how many answers beside it; the three weakest marked */
 function progBars(map, order, nameOf, med){
   const rows = order.filter(k => map.has(k)).map(k => [k, map.get(k)]);
   const weak = rows.filter(([, b]) => b.n >= 3 && b.ok < b.n).sort((p, q) => (q[1].n - q[1].ok + 1) / (q[1].n + 2) - (p[1].n - p[1].ok + 1) / (p[1].n + 2)).slice(0, 3).map(([k]) => k);
   return `<div class="pgbars"><span class="pgh">${''}</span><span class="pgh">% right</span><span class="pgh">time · answers</span>${rows.map(([k, b]) => { const a = pct(b.ok / b.n), w = weak.includes(k), t = b.ms.length ? secs(median(b.ms)) : '–';
-    return `<div class="pgbar" title="${esc(nameOf(k))}: ${a}% right of ${b.n}, typical time ${t}"><b>${nameOf(k)}${w ? '<em>weak</em>' : ''}</b><span class="mtr"><i style="width:${Math.max(a, 2)}%"></i></span><span class="mv">${a}%<small>${t} · ${b.n}</small></span></div>`; }).join('')}</div>`;
+    return `<div class="pgbar" title="${esc(nameOf(k))}: ${a}% right of ${b.n}, typical time ${t}"><b>${nameOf(k)}${w ? '<em>weak</em>' : ''}</b><span class="mtr"><i style="width:${Math.max(a, 2)}%;background:${pgColor(a)}"></i></span><span class="mv">${a}%<small>${t} · ${b.n}</small></span></div>`; }).join('')}</div>`;
 }
 function progressHtml(fam, ag){
   const now = Date.now(), D = 864e5, skills = Object.keys(QUIZ_TYPES).filter(k => ag.rows.some(a => a.q === k));

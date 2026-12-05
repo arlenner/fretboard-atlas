@@ -1099,7 +1099,7 @@ input[type="range"]{width:100%; accent-color:var(--accent)}
 .pgh{font-size:10px; color:var(--muted)} .pgh:last-of-type{text-align:right}
 .pgbar b{font-weight:700; white-space:nowrap}
 .pgbar em{font-style:normal; font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:.06em; color:var(--bad); margin-left:6px; vertical-align:1px}
-.pgbar .mtr{height:8px; border-radius:4px; background:color-mix(in srgb, var(--accent) 18%, var(--surface-2)); overflow:hidden}
+.pgbar .mtr{height:8px; border-radius:4px; background:color-mix(in srgb, var(--ink) 10%, var(--surface-2)); overflow:hidden}
 .pgbar .mtr i{display:block; height:100%; background:var(--accent); border-radius:0 4px 4px 0}
 .pgbar .mv{text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; font-weight:650}
 .pgbar .mv small{color:var(--muted); font-weight:400; font-size:11px; margin-left:6px}

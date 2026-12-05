@@ -1343,6 +1343,10 @@
     has('this week, in numbers', txt('#pgacccap'), 'This week');
     click('[data-act="wfam"][data-v="intervals"]');
     eq('by interval: the b6 is marked weak', qa('.pgbar').filter(r => r.querySelector('em')).map(r => r.querySelector('b').firstChild.textContent).join(','), '♭6');
+    eq('% right bars: red at 65 or less', [pgColor(0), pgColor(65)].join(), 'var(--bad),var(--bad)');
+    eq('% right bars: green at 90 or more', [pgColor(90), pgColor(100)].join(), 'var(--ok),var(--ok)');
+    eq('% right bars: orange, yellow, then yellow-green between', [66, 78, 89].map(a => +pgColor(a).match(/hsl\((\d+)/)[1]).map(h => h < 40 ? 'o' : h < 70 ? 'y' : 'yg').join(), 'o,y,yg');
+    eq('every bar is coloured', qa('.pgbar .mtr i').every(i => i.style.background), true);
     A.push({t:now + 60, q:'ear-interval', tun:'std', iv:3, ok:false, as:4, ms:2000}, {t:now + 61, q:'ear-interval', tun:'std', iv:3, ok:false, as:4, ms:2000});
     for (let k = 0; k < 6; k++) A.push({t:now - 14 * 864e5 + k, q:'ear-interval', tun:'std', iv:7, ok:k === 0, ms:4000});
     A.sort((x, y) => x.t - y.t);
