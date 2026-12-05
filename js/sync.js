@@ -451,6 +451,7 @@ panel.addEventListener('click', e => {
 });
 panel.addEventListener('change', e => {
   const el = e.target, act = el.dataset.act; if (!act) return;
+  if (act === 'mshow') { Mastery.handle(act, el); return; }
   const L = state.layers[+el.dataset.i];
   if (act === 'ctype-sel') { L.type = el.value; L.hidden = []; }
   else if (act === 'stype-sel') { if (!el.value) return; L.type = el.value; L.hidden = []; if (L.type === 'chromatic') L.pos = null; else adjustPos(L); }

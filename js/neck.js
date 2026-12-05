@@ -113,7 +113,7 @@ let circOpen = null;      // the progression whose buttons are showing on the Ci
 function renderToolbar(){
   { const b = $("#brandSub"); if (b) b.textContent = `24 frets · ${nStr()} strings`; }
   document.body.classList.toggle('tips', !!state.tips); $('#tipsBtn').setAttribute('aria-pressed', String(!!state.tips));
-  { const b = $('#todayBtn'), live = state.session && !state.session.done; b.dataset.act = live ? 'pvopen' : 'todaygo'; b.textContent = live ? '▶ Practice view' : '▶ Today'; b.title = live ? 'Back to the lesson you are in' : 'Start a ' + (state.lesson.todayMin || 20) + ' minute session'; }
+  { const b = $('#todayBtn'), live = state.session && !state.session.done; b.dataset.act = live ? 'pvopen' : 'mgo'; b.textContent = live ? '▶ Practice view' : '▶ Work on the gaps'; b.title = live ? 'Back to the lesson you are in' : 'A short quiz on the weakest part of the neck'; }
   const pick = state.tab === 'finder';
   document.querySelectorAll('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', String((b.dataset.mode === 'pick') === pick)));
   document.querySelectorAll('#labelSeg button').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.label === state.labelMode)));
@@ -179,8 +179,9 @@ function renderBoard(){
   const cmpPcs = cmp.map(p => new Set(CHORDS[p.type].labels.map(l => mod(p.root + semi(l)))));
   // position focus: every visible chord or scale layer with a position is filtered to its own position
   const heatAgg = heatOn && !quiz && !pickMode && !cmpMode ? quizAgg(state.heatFam || 'all') : null;
-  const fv = pickMode || cmpMode || quiz || heatAgg ? null : follow;
-  const foci = (pickMode || cmpMode || quiz || heatAgg || fv) ? [] : state.layers.map((L, i) => L.visible && (L.kind === 'chord' || L.kind === 'scale') && L.pos ? Object.assign({i}, focusFor(L)) : null).filter(Boolean);
+  const mastV = !heatAgg && !pickMode && !cmpMode && Mastery.on();      // Practice, The neck: how well you know each fret
+  const fv = pickMode || cmpMode || quiz || heatAgg || mastV ? null : follow;
+  const foci = (pickMode || cmpMode || quiz || heatAgg || mastV || fv) ? [] : state.layers.map((L, i) => L.visible && (L.kind === 'chord' || L.kind === 'scale') && L.pos ? Object.assign({i}, focusFor(L)) : null).filter(Boolean);
   const focus = foci.length > 0;
   const voiced = foci.filter(F => F.shape && !F.scale);             // chord layers showing one voicing
   const solo = state.layers.filter(L => L.visible).length === 1;   // nothing else on the neck: the chord's other tones are shown too
@@ -231,6 +232,7 @@ function renderBoard(){
           dot = `<span class="dot heat ${heatClass(b, heatAgg.med)}${b.n < 3 ? ' few' : ''}" aria-label="${pct}% right from ${b.n} answer${b.n > 1 ? 's' : ''}">${pct}</span>`;
         }
       }
+      else if (mastV) { muted = false; dot = Mastery.dot(s, f); }
       else if (fv) { dot = followDot(fv, pc); dim = !!fv.win && (f < fv.win[0] || f > fv.win[1]); if (dim) dot = ''; }
       else if (cmpMode) {
         const hc = cmp.map((p, k) => k).filter(k => cmpHit(k, s, f, pc));
@@ -316,6 +318,7 @@ function renderBoard(){
       <span><i style="--c:var(--ok)"></i>solid</span><span><i style="--c:#f59f00"></i>slow or shaky</span><span><i style="--c:var(--bad)"></i>often missed</span><span class="lg-tip">faint = fewer than 3 answers · tap a fret for details</span>`;
     return;
   }
+  if (Mastery.on() && !pickMode && !cmpMode) { $('#legend').innerHTML = Mastery.legend(); return; }
   if (quiz) {
     $('#legend').innerHTML = `<span><b>${QUIZ_TYPES[quiz.type].name}</b> · ${quizPrompt()} · frets ${QUIZ_RANGES[quiz.range].join('–')}</span>`;
     return;

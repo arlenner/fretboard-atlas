@@ -318,7 +318,7 @@ function renderPractice(){
     <div class="row">${quiz && quiz.mode !== 'session'
       ? '<button type="button" class="btn primary big-btn" data-act="qstop">End quiz</button>'
       : '<button type="button" class="btn primary big-btn" data-act="qstart">▶ Start quiz</button>'}</div>
-    ${fold('quiz', 'Adjust', `${qc.type === 'name-chord' ? ChordQuiz.cfgSummary(ChordQuiz.clean(qc.cq)) + ' · ' : ''}frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${Object.keys(QUIZ_RANGES).map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
+    ${fold('quiz', 'Adjust', `${qc.type === 'name-chord' ? ChordQuiz.cfgSummary(ChordQuiz.clean(qc.cq)) + ' · ' : ''}frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${['0-5', '0-12', '0-24'].map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
       </div>
     ${isIv ? `<div class="row"><span class="rl">Intervals</span>${POOL_ALL.map(iv => `<button type="button" class="chip tog${qc.ivs.includes(iv) ? ' sel' : ''}" data-act="qiv" data-v="${iv}" aria-pressed="${qc.ivs.includes(iv)}" title="${intervalName(iv)}">${ivLabel(iv)}</button>`).join('')}<button type="button" class="btn" data-act="qpool" data-v="core" title="${POOL_CORE.map(ivLabel).join(' ')}">Core</button><button type="button" class="btn" data-act="qpool" data-v="all">All</button></div>` : ''}
     ${qc.type === 'name-chord' ? ChordQuiz.cfgHtml(ChordQuiz.clean(qc.cq)) : ''}
@@ -444,12 +444,13 @@ function renderPractice(){
         ${state.ttLast ? `<div class="info qres">Last test: <b>${esc(state.ttLast.title)}</b> · ${state.ttLast.best ? `clean at <b>${state.ttLast.best} bpm</b>` : 'no clean tempo'} · ${state.ttLast.passes} passes</div>` : ''}`}
   </div>`;
   // four groups, so one thing at a time fills the screen; the tuner sits apart. ("all" is the old everything-at-once page, kept for testing)
-  const PT = [['today', 'Today', s && !s.done || !!guide], ['time', 'Time', metro.on || !!tt || tcOn()], ['play', 'Play', loop.on || drone.on || !!rec], ['train', 'Train', !!quiz && quiz.mode !== 'session']];
+  // the neck first: how well you know it, and the gaps to work on. Plans (a timed lesson, Today, review) wait at the end.
+  const PT = [['neck', 'The neck', !!guide || (!!quiz && !!quiz.gap)], ['time', 'Time', metro.on || !!tt || tcOn()], ['play', 'Play', loop.on || drone.on || !!rec], ['train', 'Train', !!quiz && quiz.mode !== 'session' && !quiz.gap], ['plans', 'Plans', s && !s.done]];
   const pt = pgroup(state.ptab);
   const nav = `<div class="ptabs" role="tablist" aria-label="Practice sections">${PT.map(([v, t, live]) => `<button type="button" role="tab" data-act="ptab" data-v="${v}" aria-selected="${pt === v}">${t}${live ? '<i class="live" title="Running"></i>' : ''}</button>`).join('')}<button type="button" role="tab" class="pt-tuner" data-act="ptab" data-v="tuner" aria-selected="${pt === 'tuner'}">Tuner${tuner.on ? '<i class="live" title="Running"></i>' : ''}</button></div>`;
-  if (pt === 'today' && guide) return `<div class="practice one"><div class="pcol">${renderLearn()}</div></div>`;
+  if (pt === 'neck' && guide) return `<div class="practice one"><div class="pcol">${renderLearn()}</div></div>`;
   if (pt === 'all') return `${nav}<div class="practice"><div class="pcol">${metroCard}${ttCard}${renderTimeCheck()}${tunerCard}${playCard}${renderTakes()}${quizCard}</div><div class="pcol">${lessonCard}${weakCard}${revCard}${logCard}</div></div>`;
-  const body = {today:[lessonCard, renderLearnList()], time:[metroCard + ttCard, renderTimeCheck()], play:[playCard, renderTakes()], train:[quizCard + weakCard, revCard + logCard], tuner:[tunerCard]}[pt];
+  const body = {neck:[Mastery.card(), renderLearnList()], time:[metroCard + ttCard, renderTimeCheck()], play:[playCard, renderTakes()], train:[quizCard + weakCard, logCard], plans:[lessonCard, revCard], tuner:[tunerCard]}[pt];
   return `${nav}<div class="practice ${body.length > 1 ? 'two' : 'one'}">${body.map(c => `<div class="pcol">${c}</div>`).join('')}</div>`;
 }
 function handlePractice(act, b){
@@ -492,6 +493,7 @@ function handlePractice(act, b){
     case 'qstop': quizEnd(); return true;
     case 'qans': quizAnswer(+v); return true;
     case 'qreplay': quizPlay(); return true;
+    case 'mlayer': case 'mspan': case 'mgo': return Mastery.handle(act, b);
     case 'cqcfg': ChordQuiz.setCfg(b.dataset.k, v); render(); return true;
     case 'cqpick': ChordQuiz.pick(v); return true;
     case 'cqkey': ChordQuiz.key(v); return true;
@@ -590,7 +592,7 @@ function handlePractice(act, b){
         else if (quiz.type === 'name-note') recAnswer({ok:false, s:q.cell.s, f:q.cell.f, pc:q.pc, skip:true});
         else if (quiz.type === 'name-interval') recAnswer({ok:false, s:q.target.s, f:q.target.f, iv:q.iv, skip:true});
         else if (quiz.type === 'ear-chord') recAnswer({ok:false, ci:q.ci, skip:true});
-        else if (quiz.type === 'name-chord') recAnswer({ok:false, ct:q.type, root:q.root, skip:true});
+        else if (quiz.type === 'name-chord') recAnswer({ok:false, ct:q.type, root:q.root, s:q.shape[0].s, f:q.shape[0].f, skip:true});
         else { const c = q.targets && q.targets[0]; recAnswer(Object.assign({ok:false, iv:q.iv, skip:true}, c ? {s:c.s, f:c.f} : {})); }
       }
       quiz.bad++; quiz.lock = true;

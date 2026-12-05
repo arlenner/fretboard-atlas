@@ -13,6 +13,7 @@ const DEF = {
   playCfg:{bpm:90, per:4, dir:'up', loop:false, tone:'ring'},     // playing a scale or arpeggio: tempo, notes per beat, direction, ring/staccato/muted
   metro:{bpm:80, beats:4, sub:1, accent:true, vol:0.8, clickMode:'all',
     gap:{on:false, play:2, rest:2}, ladder:{on:false, step:5, bars:4, max:140}},
+  mastery:{layer:'notes', span:'12', show:true},
   quizCfg:{type:'find-note', range:'0-12', pool:'core', length:'q10', cq:{set:'sev', show:'iv', ans:'mc'}},
   backing:{source:'prog', key:0, minor:false, prog:0, sevenths:false, style:'color', bpc:1, pattern:'strum1', drums:true, click:false, follow:true, vol:0.8},
   drone:{root:2, fifth:true, vol:0.35},
@@ -55,6 +56,7 @@ fixSub();
 state.metro = Object.assign(clone(DEF.metro), state.metro || {});
 state.metro.gap = Object.assign(clone(DEF.metro.gap), state.metro.gap || {});
 state.metro.ladder = Object.assign(clone(DEF.metro.ladder), state.metro.ladder || {});
+if (state.ptab === 'today' || state.ptab === 'lesson') state.ptab = 'neck';      // Practice opens on the neck now; the timed lesson lives under Plans
 state.quizCfg = Object.assign(clone(DEF.quizCfg), state.quizCfg || {});
 // the intervals the interval quizzes ask about, picked one by one (before, a Core or All switch; Core now has the 2 as well)
 { const q = state.quizCfg, ok = Array.isArray(q.ivs) ? [...new Set(q.ivs.filter(n => Number.isInteger(n) && n >= 1 && n <= 11))].sort((a, b) => a - b) : [];

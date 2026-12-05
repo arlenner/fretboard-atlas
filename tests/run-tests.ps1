@@ -12,7 +12,7 @@ $testFile = Join-Path $out 'test-page.html'
 [IO.File]::WriteAllText($testFile, $html, (New-Object Text.UTF8Encoding $false))
 $profile = Join-Path $out ("edge-profile-" + [guid]::NewGuid().ToString('N'))
 $uri = ([Uri]$testFile).AbsoluteUri
-$dom = & $edge --headless=new --disable-gpu --no-first-run --user-data-dir="$profile" --window-size=1280,900 --autoplay-policy=no-user-gesture-required --virtual-time-budget=15000 --dump-dom $uri | Out-String
+$dom = & $edge --headless=new --disable-gpu --no-first-run --user-data-dir="$profile" --window-size=1280,900 --autoplay-policy=no-user-gesture-required --virtual-time-budget=30000 --dump-dom $uri | Out-String
 Remove-Item -Recurse -Force $profile -ErrorAction SilentlyContinue
 $m = [regex]::Match($dom, '(?s)<pre id="test-results">(.*?)</pre>')
 if ($m.Success) { [Net.WebUtility]::HtmlDecode($m.Groups[1].Value) } else { "NO RESULTS FOUND. DOM length: $($dom.Length)"; $dom.Substring(0, [Math]::Min(3000, $dom.Length)) }

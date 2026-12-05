@@ -129,7 +129,7 @@ const ChordQuiz = (() => {
   function answer(root, set, typedId){
     if (!quiz || quiz.lock || !quiz.q) return;
     const q = quiz.q, ok = right(q, root, set), as = typedId || idOf(set);
-    recAnswer(Object.assign({ok, ct:q.type, root:q.root}, ok ? {} : {as:as || 'other', asr:root}));
+    recAnswer(Object.assign({ok, ct:q.type, root:q.root, s:q.shape[0].s, f:q.shape[0].f}, ok ? {} : {as:as || 'other', asr:root}));
     if (ok) quiz.ok++; else quiz.bad++;
     quiz.reveal = {ok, said:setText(root, set)}; quiz.lock = true;
     if (!ok) quizPlay();

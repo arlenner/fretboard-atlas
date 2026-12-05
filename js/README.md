@@ -34,6 +34,7 @@ A function, `const` or `let` at the top of one file can be used in any other, on
 | `mixdown.js` | Finishing a song: the master's limiter and loudness meter, the recording delay, stems |
 | `livebounce.js` | `LiveBounce`: plugins in the export: a real-time bounce of the mix (or stems) when a plugin is heard |
 | `chordquiz.js` | `ChordQuiz`: the Name the chord quiz: a shape on the neck, named from four choices or built from buttons / typed |
+| `mastery.js` | `Mastery`: mastering the neck: a level per fret (notes, intervals, chord roots) or area (scale positions) from what's recorded, drawn on the neck, and Work on the gaps |
 | `main.js` | The main redraw, and events |
 | `sync.js` | Sync with Google Drive, and starting up (the last lines run once everything is loaded) |
 

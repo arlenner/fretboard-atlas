@@ -1269,3 +1269,29 @@ label.aimp{cursor:pointer}
 .cqkeys .qa{min-width:40px; height:34px; font-size:14px; font-weight:700}
 .cqres{display:flex; flex-wrap:wrap; gap:4px 8px; align-items:baseline; width:100%; font-size:14px}
 .cqres small{color:var(--muted)}
+/* mastering the neck: a level per fret, green mastered, yellow-green solid, orange learning, a faint ring not yet; fading is dimmed and dashed */
+:root{--m3:var(--ok); --m2:hsl(80 62% 44%); --m1:#f59f00}
+.dot.mst{width:calc(var(--dot) * .62); height:calc(var(--dot) * .62); border-radius:5px; box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.dot.mst.m3{background:var(--m3)} .dot.mst.m2{background:var(--m2)} .dot.mst.m1{background:var(--m1)}
+.dot.mst.m0{background:transparent; box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.28)}
+.dot.mst.mf{opacity:.5; outline:1.5px dashed rgba(255,255,255,.8); outline-offset:1px}
+.dot.mst.mz{width:calc(var(--dot) * .5); height:calc(var(--dot) * .3); border-radius:3px; opacity:.8}
+.dot.mst.mz.m0{opacity:1}
+.mk{display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:5px; vertical-align:-1px; background:var(--line)}
+.mk.m3{background:var(--m3)} .mk.m2{background:var(--m2)} .mk.m1{background:var(--m1)} .mk.m0{background:transparent; box-shadow:inset 0 0 0 1.5px var(--muted)}
+.mk.mf{opacity:.5; outline:1.5px dashed var(--muted); outline-offset:1px}
+.mastery .mlayers{flex-wrap:wrap}
+.mastery .mlayers button{display:flex; flex-direction:column; align-items:center; line-height:1.15; padding-block:5px}
+.mastery .mlayers small{font-size:11px; opacity:.75; font-variant-numeric:tabular-nums}
+.mhead{display:flex; align-items:baseline; gap:10px}
+.mhead b{font-size:34px; font-weight:800; line-height:1; font-variant-numeric:tabular-nums}
+.mhead span{color:var(--muted)}
+.mbar{display:flex; gap:2px; height:10px; border-radius:5px; overflow:hidden; background:color-mix(in srgb, var(--ink) 10%, var(--surface-2))}
+.mbar i{display:block; height:100%}
+.mbar i.m3{background:var(--m3)} .mbar i.m2{background:var(--m2)} .mbar i.m1{background:var(--m1)}
+.mcounts{display:flex; flex-wrap:wrap; gap:4px 14px; font-size:13px; color:var(--muted)}
+.mzones{display:grid; grid-template-columns:max-content minmax(60px, 1fr) max-content; gap:6px 10px; align-items:center; font-size:13px}
+.mzone{display:contents}
+.mzone b{font-weight:700; white-space:nowrap}
+.mzone .mbar{height:8px}
+.mzone small{color:var(--muted); white-space:nowrap; font-variant-numeric:tabular-nums}

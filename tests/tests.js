@@ -470,7 +470,7 @@
     click('[data-act="fold"][data-v="metro"]'); eq('fold opens', vis(q('[data-act="msub"]')), true); tab('layers'); tab('practice'); eq('and stays open', vis(q('[data-act="msub"]')), true);
     click('[data-act="fold"][data-v="metro"]'); eq('and closes', vis(q('[data-act="msub"]')), false);
     { const h = q('.fold-h[data-v="metro"]'); h.click(); eq('opens without a rebuild', h.isConnected && h.getAttribute('aria-expanded'), 'true'); h.click(); }
-    [['play', 'bstart', 'bpat'], ['train', 'qstart', 'qrange'], ['play', 'tkrec', 'tkover'], ['time', 'ttstart', 'ttjudge'], ['time', 'tcstart', 'tcplan'], ['today', 'todaygo', 'lkey']].forEach(([p, go, set]) => { click(`[data-act="ptab"][data-v="${p}"]`); eq(p + ': start shows, settings fold', vis(q(`#panel [data-act="${go}"]`)) + ' ' + vis(q(`[data-act="${set}"]`)), 'true false'); });
+    [['play', 'bstart', 'bpat'], ['train', 'qstart', 'qrange'], ['play', 'tkrec', 'tkover'], ['time', 'ttstart', 'ttjudge'], ['time', 'tcstart', 'tcplan'], ['plans', 'todaygo', 'lkey']].forEach(([p, go, set]) => { click(`[data-act="ptab"][data-v="${p}"]`); eq(p + ': start shows, settings fold', vis(q(`#panel [data-act="${go}"]`)) + ' ' + vis(q(`[data-act="${set}"]`)), 'true false'); });
     tab('circle'); eq('progressions are one line each', qa('.prog-b').filter(vis).length, 0); click('[data-act="progopen"][data-p="1"]'); eq('tapping one shows its buttons', qa('.prog-b').filter(vis).length, 1); click('[data-act="progopen"][data-p="2"]'); eq('one at a time', qa('.prog-b').filter(vis).length, 1); click('[data-act="progopen"][data-p="2"]');
     const t0 = !!S.tips; if (t0) click('#tipsBtn'); click('#tipsBtn'); eq('? shows explanations', document.body.classList.contains('tips'), true); if (!t0) click('#tipsBtn');
     eq('view choices are behind View', vis(q('#colorSeg')), false); click('#viewBtn'); eq('View opens them', vis(q('#colorSeg')), true); click('#viewBtn');
@@ -597,7 +597,7 @@
     eq('starts with a quiz', T[0].kind, 'quiz'); eq('due items are in', T.filter(x => /^Review/.test(x.why)).length, 2); eq('and something new', T.some(x => x.why === 'New'), true);
     eq('an empty pool gives an empty list', (() => { const c = S.lesson.cfg, k = [c.scales, c.chords, c.quizzes]; c.scales = c.chords = c.quizzes = false; const w = JSON.stringify(F.review); F.review = {seeded:true, items:{}}; const n = F.buildToday(20).length; F.review = JSON.parse(w); [c.scales, c.chords, c.quizzes] = k; return n; })(), 0);
     // practice view
-    tab('practice'); click('#todayBtn');
+    tab('practice'); click('[data-act="todaygo"]');
     eq('Today starts in practice view', document.body.classList.contains('pv') && S.session.idx === 0, true);
     eq('menus out of the way', getComputedStyle(q('.menus > .tabs')).display === 'none' || q('.menus').getClientRects().length === 0, true);
     eq('own lesson kept to one side', S.lesson.mine[0].text, 'My own');
@@ -1217,6 +1217,58 @@
     click('[data-act="qstop"]');
     has('ear quizzes are lesson ingredients', S().lesson.cfg.quizPool.join(' '), 'ear-chord');
   });
+  run('mastering the neck', () => {
+    const F = window.fretboardAtlas, S = () => F.state, M = Mastery, keep = answers, now = Date.now(), D = 864e5, best = JSON.stringify(S().quizBest);
+    S().tuning = 'std'; S().mastery = {layer:'notes', span:'12', show:true};
+    const A = (s, f, ok, ms, t, q = 'name-note') => ({t, q, tun:'std', ms, ok, s, f, pc:0});
+    answers = [];
+    for (let k = 0; k < 10; k++) answers.push(A(0, 5, true, 1000, now - k * 1000));                     // quick and right: mastered
+    for (let k = 0; k < 4; k++) answers.push(A(1, 3, true, 5000, now - k * 1000));                      // right but slow: solid
+    answers.push(A(2, 2, false, 3000, now), A(2, 2, false, 3000, now));                                  // missed: learning
+    for (let k = 0; k < 10; k++) answers.push(A(3, 3, true, 1000, now - 30 * D - k * 1000));            // mastered a month ago: fading
+    answers.push(A(4, 7, true, 900, now, 'find-interval'));                                               // an interval answer isn't a note answer
+    const v = M.view('notes');
+    eq('levels per fret: mastered, solid, learning', [v.cnt[3], v.cnt[2], v.cnt[1]].join(), '2,1,1');
+    eq('one of the mastered is fading', v.fading, 1);
+    eq('every fret from 0 to 12 counts', v.total, 78);
+    eq('intervals are their own layer', M.view('ivs').cnt[1], 1);
+    window.__sectionTest = true; S().ptab = 'today'; tab('practice'); S().ptab = 'neck'; render();
+    eq('Practice opens on the neck', q('.ptabs [aria-selected=true]').dataset.v, 'neck');
+    has('the mastery card', txt('.mastery'), '2 of 78 frets mastered');
+    eq('a layer per skill', qa('[data-act="mlayer"]').length, 4);
+    has('guided lessons sit beside it', txt('.practice'), 'Guided lessons');
+    eq('drawn on the neck: mastered', !!q('.cell[data-s="0"][data-f="5"] .dot.mst.m3'), true);
+    eq('learning', !!q('.cell[data-s="2"][data-f="2"] .dot.mst.m1'), true);
+    eq('fading is marked', !!q('.cell[data-s="3"][data-f="3"] .dot.mst.mf'), true);
+    eq('not yet: a faint ring', !!q('.cell[data-s="5"][data-f="9"] .dot.mst.m0'), true);
+    has('the legend explains it', txt('#legend'), 'Mastering the neck');
+    cell(0, 5); has('tapping a fret explains it', txt('#toast'), '10 of the last 10 right');
+    eq('the weakest area comes first', M.gaps('notes').zz.z[2], 'Frets 0–4');
+    has('and says what’s there', txt('.mastery'), 'Next: frets 0–4');
+    { const ss = S().session; S().session = null; render(); eq('the toolbar button works on the gaps', txt('#todayBtn') + ' ' + q('#todayBtn').dataset.act, '▶ Work on the gaps mgo'); S().session = ss; render(); }
+    click('.mastery [data-act="mgo"]');
+    eq('a short quiz on that area, weak spots first', [!!quiz, quiz && quiz.gap, quiz && quiz.range, quiz && quiz.focus, quiz && quiz.limit].join(), 'true,notes,0-4,weak,10');
+    eq('the quiz takes the neck', !!q('.dot.mst'), false);
+    eq('its section shows it running', !!q('[data-act="ptab"][data-v="neck"] .live') && !q('[data-act="ptab"][data-v="train"] .live'), true);
+    quizEnd(true);
+    eq('it keeps no best score', JSON.stringify(S().quizBest), best);
+    click('[data-act="mspan"][data-v="24"]'); eq('the whole neck', M.view('notes').total, 150);
+    click('[data-act="mspan"][data-v="12"]');
+    answers.push({t:now, q:'name-chord', tun:'std', ms:4000, ok:true, ct:'maj', root:0, s:1, f:3});
+    click('[data-act="mlayer"][data-v="chords"]');
+    eq('chords: counted on their root frets', [M.view('chords').total, M.view('chords').cnt[1]].join(), '52,1');
+    eq('only root frets are drawn', !!q('.cell[data-s="5"][data-f="3"] .dot.mst'), false);
+    const pl = practiceLog, rv = review; practiceLog = [{id:1, ts:now, kind:'tempo', key:'scale|9|minPent|f5b', ms:600000, clean:95}]; review = {seeded:true, items:{}};
+    click('[data-act="mlayer"][data-v="scales"]');
+    eq('scales: an area is solid once clean at 80 bpm', M.view('scales').areas.map(a => a.lvl).join(), '0,2,0');
+    has('and says how clean', txt('.mastery'), 'clean 95 bpm');
+    practiceLog = pl; review = rv;
+    click('[data-act="mlayer"][data-v="notes"]');
+    q('.mastery [data-act="mshow"]').click(); eq('Show on the neck can be turned off', !!q('.dot.mst'), false);
+    q('.mastery [data-act="mshow"]').click(); eq('and back on', !!q('.dot.mst'), true);
+    heatOn = true; eq('the heatmap takes the neck back', Mastery.on(), false); heatOn = false;
+    answers = keep; window.__sectionTest = false; S().ptab = 'all'; tab('layers');
+  });
   run('name the chord quiz', () => {
     tab('practice');
     const F = window.fretboardAtlas, S = () => F.state, Q = () => quiz, CQ = ChordQuiz, tun = [40, 45, 50, 55, 59, 64];
@@ -1568,8 +1620,8 @@
     arpG.isConnected || qa('.ing-h').find(h => h.textContent.includes('Arpeggios')).click();
     // practice sections
     window.__sectionTest = true; S().ptab = 'lesson'; tab('practice');
-    eq('Practice: four groups and the tuner', [qa('.tabs [role=tab]').map(b => b.dataset.grp).join('/'), qa('.ptabs [role=tab]').map(b => b.dataset.v).join('/'), q('.ptabs [aria-selected=true]').dataset.v, !!q('.practice .looper')].join(), 'explore/write/practice,today/time/play/train/tuner,today,false');
-    has('Today: the session, the lesson and guided lessons', qa('.practice .card').map(c => c.querySelector('b').textContent).join('|'), 'Today|Lesson|Guided lessons');
+    eq('Practice: four groups and the tuner', [qa('.tabs [role=tab]').map(b => b.dataset.grp).join('/'), qa('.ptabs [role=tab]').map(b => b.dataset.v).join('/'), q('.ptabs [aria-selected=true]').dataset.v, !!q('.practice .looper')].join(), 'explore/write/practice,neck/time/play/train/plans/tuner,plans,false');
+    has('Plans: the session, the lesson and review', qa('.practice .card').map(c => c.querySelector('b').textContent).join('|'), 'Today|Lesson|Review');
     click('[data-act="ptab"][data-v="time"]');
     has('Time: metronome, tempo test, Time Check', qa('.practice .card > .row b, .practice .card > b').map(c => c.textContent).join('|'), 'Metronome|');
     eq('time check there too', !!q('[data-act="tcstart"]') && !!q('[data-act="ttstart"]'), true);
@@ -1578,7 +1630,7 @@
     click('[data-act="mtoggle"]');
     click('[data-act="ptab"][data-v="play"]'); eq('Play: the loop and takes', !!q('[data-act="bstart"]') && !!q('[data-act="tkrec"]'), true);
     click('[data-act="ptab"][data-v="tuner"]'); eq('the tuner on its own', !!q('[data-act="tunstart"]') && qa('.practice .pcol').length, 1);
-    click('[data-act="ptab"][data-v="today"]');
+    click('[data-act="ptab"][data-v="plans"]');
     { tab('pins'); tab('layers'); tab('finder'); tab('practice'); click('.tabs [data-grp="explore"]'); eq('Explore remembers the chord finder', S().tab, 'finder'); tab('layers');
       click('.tabs [data-grp="write"]'); eq('Write opens on the progression', S().tab, 'pins'); tab('circle'); click('.tabs [data-grp="explore"]'); click('.tabs [data-grp="write"]'); eq('and remembers the circle', S().tab, 'circle'); tab('practice');
       click('#focusBtn'); eq('Focus hides the menus', document.body.classList.contains('focus') && getComputedStyle(q('.menus')).display, 'none'); eq('and shows the strip with a way out', !q('#strip').hidden && !!q('#strip [data-act="focusoff"]'), true);

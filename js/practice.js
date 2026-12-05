@@ -289,11 +289,11 @@ function quizResult(){
 function quizEnd(silent){
   if (!quiz) return;
   previewCut();
-  const r = quizResult(), fromLesson = quiz.mode === 'session';
+  const r = quizResult(), fromLesson = quiz.mode === 'session', gap = !!quiz.gap;      // a Work-on-the-gaps run keeps no best score: its area is its own
   quiz = null;
   if (!fromLesson && r.n) logEntry({kind:'quiz', key:'quiz|' + r.type, title:QUIZ_TYPES[r.type].name, ms:r.secs * 1000, quiz:{acc:r.acc, n:r.n}});
   if (!fromLesson && r.n >= 5) reviewGrade({kind:'quiz', quiz:r.type}, quizGrade(r));
-  if (!fromLesson && r.n) {
+  if (!fromLesson && !gap && r.n) {
     const key = r.type + '|' + r.length, best = state.quizBest[key];
     // timed runs: most questions answered wins; counted runs: best accuracy, then fastest
     const better = !best || (r.mode === 'time' ? (r.n > best.n || (r.n === best.n && r.acc > best.acc)) : (r.acc > best.acc || (r.acc === best.acc && r.secs < best.secs)));
@@ -1509,7 +1509,7 @@ function setToday(start){
 }
 const pvOn = () => !!state.pview && !!state.session;
 /* the old sections, by the group they're in now */
-const pgroup = p => ({lesson:'today', learn:'today', today:'today', metro:'time', time:'time', play:'play', takes:'play', quiz:'train', log:'train', train:'train', tuner:'tuner', all:'all'})[p] || 'today';
+const pgroup = p => ({neck:'neck', learn:'neck', plans:'plans', lesson:'plans', today:'plans', review:'plans', metro:'time', time:'time', play:'play', takes:'play', quiz:'train', log:'train', train:'train', tuner:'tuner', all:'all'})[p] || 'neck';
 function pvOpen(){
   state.pview = true; state.tab = 'practice'; heatOn = false; side = 'closed'; focusMode = false;
   ['#menu', '#savesMenu'].forEach(id => { $(id).open = false; });
