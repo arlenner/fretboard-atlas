@@ -1264,8 +1264,15 @@
     click('[data-act="mspan"][data-v="12"]');
     answers.push({t:now, q:'name-chord', tun:'std', ms:4000, ok:true, ct:'maj', root:0, s:1, f:3});
     click('[data-act="mlayer"][data-v="chords"]');
-    eq('chords: counted on their root frets', [M.view('chords').total, M.view('chords').cnt[1]].join(), '52,1');
-    eq('only root frets are drawn', !!q('.cell[data-s="5"][data-f="3"] .dot.mst'), false);
+    eq('chords: counted per root string and area', [M.view('chords').total, M.view('chords').cnt[1]].join(), '12,1');
+    eq('the whole area on that string shows it', [0, 2, 4].map(f => !!q(`.cell[data-s="1"][data-f="${f}"] .dot.mst.mz.m1`)).join(), 'true,true,true');
+    eq('only root strings are drawn', !!q('.cell[data-s="5"][data-f="3"] .dot.mst'), false);
+    cell(1, 0); has('tapping says which string and area', txt('#toast'), 'Chords rooted on the 5th string, frets 0–4');
+    { const k3 = answers, qz = quiz, seen = new Set(); answers = [];
+      quiz = {type:'name-chord', cq:{set:'sev', show:'iv', ans:'mc'}, range:'0-12'};
+      for (let i = 0; i < 300; i++) { const cq = ChordQuiz.next(null, null, null); if (cq) seen.add(cq.shape[0].s); }
+      eq('the quiz roots chords on all four lower strings', [...seen].sort().join(), '0,1,2,3');
+      quiz = qz; answers = k3; }
     const pl = practiceLog, rv = review; practiceLog = [{id:1, ts:now, kind:'tempo', key:'scale|9|minPent|f5b', ms:600000, clean:95}]; review = {seeded:true, items:{}};
     click('[data-act="mlayer"][data-v="scales"]');
     eq('scales: an area is solid once clean at 80 bpm', M.view('scales').areas.map(a => a.lvl).join(), '0,2,0');

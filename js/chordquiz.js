@@ -93,8 +93,12 @@ const ChordQuiz = (() => {
     const vs = rootPositions({root}).filter(p => qIn(p.s, p.f)).map(p => findVoicing(root, type, p.s, p.f, false))
       .filter(v => v && v.shape && v.shape.every(n => qIn(n.s, n.f)));
     if (!vs.length) return null;
+    // any voicing with every note but perhaps the 5th, not only the fullest (those sit on the low strings, so the D and G
+    // string roots never came up); weighted toward roots whose string and area you know least
     const full = v => new Set(v.shape.map(n => mod(tun[n.s] + n.f))).size, top = Math.max(...vs.map(full));
-    const v = rnd(vs.filter(x => full(x) === top)), shape = v.shape.slice().sort((a, b) => a.s - b.s);
+    const need = setOf(type).size - (setOf(type).has(7) ? 1 : 0), low = v => v.shape.reduce((a, n) => n.s < a.s ? n : a);
+    const fit = vs.filter(x => full(x) === top || full(x) >= need);
+    const v = typeof Mastery !== 'undefined' ? weightedPick(fit, x => Mastery.chordWeight(low(x).s, low(x).f)) : rnd(fit), shape = v.shape.slice().sort((a, b) => a.s - b.s);
     const pcs = shape.map(n => mod(tun[n.s] + n.f)), shown = new Set(pcs.map(p => mod(p - root)));
     // names that are just as right: any reading of these notes on this root (a 9th with no 5th, a 6th that's also a 13th…)
     const ok = [...new Set([type].concat(identify(pcs, pcs[0]).exact.filter(c => c.root === root).map(c => c.type)))];
