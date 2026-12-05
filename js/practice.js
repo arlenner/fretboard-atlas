@@ -132,7 +132,7 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 const QUIZ_TYPES = {
   'find-note':     {name:'Find the note',     desc:'Tap every place a note appears in the range.'},
   'name-note':     {name:'Name the note',     desc:'A fret is marked. Pick its note name.'},
-  'find-interval': {name:'Find the interval', desc:'A root is shown. Tap the interval within 4 frets of it.'},
+  'find-interval': {name:'Find the interval', desc:'A root is shown and played. Tap the interval within 4 frets of it.', plays:true},
   'name-interval': {name:'Name the interval', desc:'Two dots are shown and played. Name the distance from the root.', plays:true},
   'ear-interval':  {name:'Hear the interval', desc:'Two notes play, low then high. Name the interval.', ear:true},
   'ear-chord':     {name:'Hear the chord',    desc:'A chord plays. Name its quality.', ear:true},
@@ -149,6 +149,7 @@ function quizPlayNow(){
   else if (quiz.type === 'ear-chord') strumMidis(chordMidis(q.root, EAR_CHORDS[q.ci][0]), 0.045, true);
   else if (quiz.type === 'ear-find') { pluck(tun[q.root.s] + q.root.f, 0, true); pluck(q.targetMidi, 0.8, true); }
   else if (quiz.type === 'name-chord') ChordQuiz.play();
+  else if (quiz.type === 'find-interval') pluck(tun[q.root.s] + q.root.f, 0, true);      // the root, so you hear where you're starting from
   else if (quiz.type === 'name-interval') { const rm = tun[q.root.s] + q.root.f; pluck(rm, 0, true); pluck(rm + q.iv, 0.75, true); }      // the root, then the interval above it
 }
 const QUIZ_RANGES = {'0-5':[0, 5], '0-12':[0, 12], '0-24':[0, 24]};
@@ -358,7 +359,7 @@ function quizStripHtml(){
   const prog = quiz.mode === 'count' ? `${Math.min(quiz.n + 1, quiz.limit)}/${quiz.limit}` : `${quiz.n} done`;
   return `<span class="st-item"><small>Quiz · ${prog}</small><span>${quizPrompt()}</span></span>
     ${quiz.type === 'name-chord' ? ChordQuiz.strip() : answers ? `<span class="qanswers">${answers}</span>` : ''}
-    ${QUIZ_TYPES[quiz.type].ear || QUIZ_TYPES[quiz.type].plays ? '<button type="button" class="ib" data-act="qreplay">▶ Hear again</button>' : ''}
+    ${QUIZ_TYPES[quiz.type].ear || QUIZ_TYPES[quiz.type].plays ? `<button type="button" class="ib" data-act="qreplay">${quiz.type === 'find-interval' ? '▶ Hear the root' : '▶ Hear again'}</button>` : ''}
     <span class="qscore"><b class="okc">✓ ${quiz.ok}</b> <b class="badc">✕ ${quiz.bad}</b></span>
     ${quiz.mode !== 'session' ? `<span class="t" data-quiz-time>${quiz.mode === 'time' ? fmt(quiz.endsAt - Date.now()) : fmt(Date.now() - quiz.t0)}</span>` : ''}
     <button type="button" class="ib" data-act="qskip">Skip</button>

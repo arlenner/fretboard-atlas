@@ -1315,6 +1315,13 @@
     heatOn = true; eq('the heatmap takes the neck back', Mastery.on(), false); heatOn = false;
     answers = keep; window.__sectionTest = false; S().ptab = 'all'; tab('layers');
   });
+  run('find the interval plays its root', () => {
+    tab('practice');
+    eq('it plays the root', !!QUIZ_TYPES['find-interval'].plays, true);
+    quizStart({type:'find-interval', range:'0-12', mode:'count', limit:10, secs:0, endsAt:0});
+    has('and can play it again', txt('[data-act="qreplay"]'), 'Hear the root');
+    quizEnd(true); tab('layers');
+  });
   run('name the chord quiz', () => {
     tab('practice');
     const F = window.fretboardAtlas, S = () => F.state, Q = () => quiz, CQ = ChordQuiz, tun = [40, 45, 50, 55, 59, 64];
