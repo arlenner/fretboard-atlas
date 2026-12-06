@@ -7,8 +7,8 @@ const Mastery = (() => {
   const D = 864e5, FADE = 21 * D, WIN = 10;
   /* id, name, the quizzes that count, how fast a mastered answer is (ms), the quizzes "Work on the gaps" runs, what a slot is */
   const LAYERS = [
-    {id:'notes', name:'Note names', types:['find-note', 'name-note'], ms:2500, run:['name-note', 'find-note'], unit:'frets'},
-    {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval'], unit:'frets'},
+    {id:'notes', name:'Note names', types:['find-note', 'name-note'], ms:2500, run:['name-note', 'find-note'], unit:'spots'},
+    {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval'], unit:'spots'},
     {id:'chords', name:'Chords', types:['name-chord'], ms:7000, run:['name-chord'], unit:'root areas'},
     {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'areas'},
     {id:'ear', name:'Ear', types:['ear-interval', 'ear-chord'], ms:0, run:[], unit:'sounds'}];
@@ -237,9 +237,11 @@ const Mastery = (() => {
   function legend(){
     const v = view(), L = layer(v.id);
     if (drillOn()) return `<span><b>Scale drill · ${esc(scaleTitle(drill.root, drill.type))}</b><span class="lg-tip"> · ${drill.shown ? 'the position, with each note’s degree' : 'only the first note shows: play the rest from memory'}</span></span>`;
-    return `<span><b>Mastering the neck · ${L.name}</b><span class="lg-tip"> · ${v.cnt[3]} of ${v.total} ${L.unit} mastered</span></span>
+    return `<span><b>Mastering the neck · ${L.name}</b><span class="lg-tip"> · ${v.cnt[3]} of ${v.total} ${L.unit}${unitWhy(L)} mastered</span></span>
       ${chip(3, 'mastered')}${chip(2, 'solid')}${chip(1, 'learning')}${chip(0, 'not yet')}<span><i class="mk m3 mf"></i>fading</span><span class="lg-tip">tap a fret for details</span>`;
   }
+  // say what a spot is, so 150 or 200 doesn't read as frets along the neck
+  const unitWhy = L => L.unit === 'spots' ? ` (${nStr()} strings × frets 0–${top()})` : '';
   const bar = (cnt, total) => `<span class="mbar">${[3, 2, 1].map(l => cnt[l] ? `<i class="m${l}" style="width:${cnt[l] / total * 100}%"></i>` : '').join('')}</span>`;
   function card(){
     const c = cfg(), v = view(), L = layer(c.layer), g = gaps(c.layer);
@@ -256,7 +258,7 @@ const Mastery = (() => {
     return `<div class="card mastery">
       <div class="row" style="justify-content:space-between"><b>Mastering the neck</b><span class="info">${c.layer === 'ear' ? 'by ear, in any key' : `${c.layer === 'scales' ? 'any scale, any key · ' : ''}frets 0–${top()}`}</span></div>
       ${tabs}${drillOn() ? drillCard() : ''}
-      <div class="mhead"><b>${v.pct}%</b><span>${v.cnt[3]} of ${v.total} ${L.unit} mastered</span></div>
+      <div class="mhead"><b>${v.pct}%</b><span>${v.cnt[3]} of ${v.total} ${L.unit}${unitWhy(L)} mastered</span></div>
       ${bar(v.cnt, v.total || 1)}${counts}
       <div class="mzones">${rows}</div>${ear}
       <div class="row"><button type="button" class="btn primary big-btn" data-act="mgo"${g ? '' : ' disabled'}>${c.layer === 'scales' ? (drillOn() ? '▶ New scale, weakest area' : '▶ Drill a random scale') : '▶ Work on the gaps'}</button><span class="opt-note">${gapText(c.layer, g)}</span></div>${pool}

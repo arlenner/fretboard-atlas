@@ -1234,7 +1234,7 @@
     eq('intervals are their own layer', M.view('ivs').cnt[1], 1);
     window.__sectionTest = true; S().ptab = 'today'; tab('practice'); S().ptab = 'neck'; render();
     eq('Practice opens on the neck', q('.ptabs [aria-selected=true]').dataset.v, 'neck');
-    has('the mastery card', txt('.mastery'), '2 of 78 frets mastered');
+    has('the mastery card', txt('.mastery'), '2 of 78 spots (6 strings × frets 0–12) mastered');
     eq('a layer per skill', qa('[data-act="mlayer"]').length, 5);
     has('guided lessons sit beside it', txt('.practice'), 'Guided lessons');
     eq('drawn on the neck: mastered', !!q('.cell[data-s="0"][data-f="5"] .dot.mst.m3'), true);
