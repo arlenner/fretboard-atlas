@@ -287,7 +287,9 @@ function renderBoard(){
     }
   }
   board.style.gridTemplateColumns = 'var(--open) ' + FRET_COLS; board.style.setProperty('--ns', NS); board.classList.toggle('bass', bass);
+  const motion = pickMode || quiz || heatAgg || mastV ? null : [state.tuning, NS, !!state.flip, !!state.lefty, fv ? 'follow' : cmpMode ? 'cmp' : 'layers'].join('|'), was = NeckMotion.before(board, motion);      // the same kind of picture: notes slide to their new places
   board.innerHTML = html;
+  NeckMotion.after(board, motion, was);
   const fn = $('#fretnums');
   fn.style.gridTemplateColumns = 'var(--open) ' + FRET_COLS;
   let nums = '';

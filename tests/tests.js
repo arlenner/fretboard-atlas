@@ -25,6 +25,19 @@
   // tests that wait (decoding a file, say): they run one after another, once every other test has run
   const later = []; const runAsync = (name, fn) => later.push([name, fn]);
 
+  NeckMotion.off = true;      // the other tests read the neck straight after each redraw (the motion has its own test)
+  run('notes slide to a new root', () => {
+    NeckMotion.off = false; render();
+    click('[data-act="root"][data-i="0"][data-v="11"]');
+    const an = qa('.cell > .dot').map(d => d.getAnimations()[0]).filter(Boolean), kf = an.map(a => a.effect.getKeyframes()[0].transform || '');
+    eq('most notes are moving', an.length > 50, true);
+    eq('they slide along the string (B is two frets up from A)', kf.filter(t => /^translate\(-\d+(\.\d+)?px, 0px\)$/.test(t)).length > 50, true);
+    const o = [{s:0, f:5, key:'a'}, {s:0, f:7, key:'b'}], n = [{s:0, f:7, key:'a'}, {s:0, f:9, key:'b'}, {s:1, f:0, key:'c'}];
+    const p = NeckMotion.pair(o, n);
+    eq('each note pairs with its own kind, not the nearest', [...p.got.entries()].join(' '), '0,0 1,1');
+    click('[data-act="root"][data-i="0"][data-v="9"]');
+    NeckMotion.off = true;
+  });
   run('startup', () => {
     eq('script errors at load', (window.__errs || []).join(' | '), '');
     eq('150 fret cells', qa('.cell').length, 150);
