@@ -1316,3 +1316,8 @@ label.aimp{cursor:pointer}
 .dia-c > b{font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums}
 .dia-c .chip{justify-content:center; padding-inline:4px; min-width:0}
 @media (max-width: 600px){ .dia{grid-template-columns:repeat(4, minmax(0, 1fr))} }
+.dot.mdr.mmiss{background:transparent; color:#ece8df; box-shadow:inset 0 0 0 2.5px #ece8df}      /* tapped out: the notes you didn't find */
+.dot.mdr.mr.mmiss{color:var(--l0); box-shadow:inset 0 0 0 2.5px var(--l0)}
+.mdprog{font-weight:650; font-variant-numeric:tabular-nums}
+.mdprog.ok{color:var(--ok, #2f9e5b)}
+.mdprog.bad{color:var(--bad, #d9534f)}

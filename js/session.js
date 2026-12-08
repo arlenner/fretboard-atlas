@@ -493,7 +493,7 @@ function handlePractice(act, b){
     case 'qstop': quizEnd(); return true;
     case 'qans': quizAnswer(+v); return true;
     case 'qreplay': quizPlay(); return true;
-    case 'mlayer': case 'mspan': case 'mgo': case 'mpool': case 'mdshow': case 'mdmark': case 'mdstop': return Mastery.handle(act, b);
+    case 'mlayer': case 'mspan': case 'mgo': case 'mpool': case 'mdshow': case 'mdmark': case 'mdstop': case 'mdmode': return Mastery.handle(act, b);
     case 'cqcfg': ChordQuiz.setCfg(b.dataset.k, v); render(); return true;
     case 'cqpick': ChordQuiz.pick(v); return true;
     case 'cqkey': ChordQuiz.key(v); return true;

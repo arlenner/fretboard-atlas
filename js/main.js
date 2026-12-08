@@ -79,7 +79,7 @@ board.addEventListener('click', e => {
   if (quiz) { quizTap(s, f); return; }
   if (state.tab === 'tab' && !pvOn()) { if (!tbDoc()) handleTab('tbnew', {dataset:{}}); tbPut(s, f, true); tbRender(); return; }     // writing tab: the note goes in at the cursor
   if (pvOn() || (guide && state.tab === 'practice') || (state.tab !== 'finder' && (followView() || loopShape()))) { pluck(midi); return; }     // practicing: tapping the neck only sounds the note
-  if (Mastery.on()) { toast(Mastery.tapText(s, f)); pluck(midi); return; }      // the mastery map explains a fret too
+  if (Mastery.on()) { if (Mastery.tap(s, f)) { pluck(midi); render(); return; } toast(Mastery.tapText(s, f)); pluck(midi); return; }      // tapping out a scale drill; else the mastery map explains a fret
   if (heatOn) {     // the heatmap view explains a fret instead of changing the root
     const b = quizAgg(state.heatFam || 'all').cells.get(s + ':' + f);
     toast(b ? `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(pc))} · ${b.ok} of ${b.n} right${b.ms.length ? ` · avg ${(median(b.ms) / 1000).toFixed(1)} s` : ''}` : `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(pc))} · no answers here yet`);
