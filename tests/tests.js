@@ -701,7 +701,7 @@
     const fc = n => click(`[data-act="fitchord"][data-t="${n}"][data-no5=""]`);
     fc('maj7'); fc('6'); eq('one at a time by default', names(), 'chord06');
     click('[data-act="fitmulti"][data-v="1"]'); fc('maj7');
-    eq('adds when asked', names(), 'chord06 chord0maj7'); eq('both chips lit', qa('.fitc.sel').length, 2);
+    eq('adds when asked', names(), 'chord06 chord0maj7'); eq('both chips lit (Cmaj7 shows twice: as the I chord and on the root)', qa('.fitc.sel').length, 3);
     fc('6'); eq('tap again takes off just that one', names(), 'chord0maj7'); fc('6');
     click('[data-act="fitclear"]'); eq('clear takes them all off', S.layers.length, 1);
     S.fitMulti = false; S.layers = JSON.parse(saved); tab('layers');
@@ -1648,6 +1648,17 @@
     famOpen('modes'); eq('and the one your scale is in is marked', !!q('[data-act="scfam"][data-v="Bebop"] .here'), true);
     eq('no dropdown any more', !!q('select[data-act="stype-sel"]'), false);
     // chords to play under a scale
+    // a seven-note scale's own chords, I to VII
+    pickScale('ionian');
+    const dia = () => qa('.dia-c').map(c => c.querySelector('b').textContent + ' ' + [...c.querySelectorAll('.fitc')].map(b => b.textContent).join(' ')).join(' | ');
+    eq('A major: its chords, numbered', dia(), 'I A Amaj7 | ii Bm Bm7 | iii C♯m C♯m7 | IV D Dmaj7 | V E E7 | vi F♯m F♯m7 | vii° G♯dim G♯m7♭5');
+    pickScale('aeolian');
+    has('A minor: the flat degrees keep their flats', dia(), 'i Am Am7 | ii° Bdim Bm7♭5 | ♭III C Cmaj7');
+    pickScale('harmMin');
+    has('harmonic minor: an augmented III', dia(), '♭III+');
+    eq('the section is called Chords in this scale, and it starts open', !!qa('.fold:not(.shut) .fold-h b').find(b => b.textContent === 'Chords in this scale'), true);
+    pickScale('majPent');
+    eq('a pentatonic scale has no I to VII row', qa('.dia-c').length, 0);
     const tapEl = el => { if (!el) throw new Error('fit chip missing'); el.dispatchEvent(new MouseEvent('click', {bubbles:true})); };
     pickScale('melMin');
     const homeChips = () => qa('.fit > .fit-chips .fitc').map(b => b.textContent + (b.classList.contains('stk') ? '*' : ''));

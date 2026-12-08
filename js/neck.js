@@ -379,14 +379,27 @@ function chordsInScale(L){
     const fits = full.concat(no5.filter(f => { const key = pcKey(f.t, true); if (have.has(key)) return false; have.add(key); return true; }));
     fits.sort((a, b) => CHORD_ORDER.indexOf(a.t) - CHORD_ORDER.indexOf(b.t));
     // seven-note scales: the chord built in thirds on this degree (the scale's own "diatonic" 7th chord)
-    let stack = null;
+    let stack = null, tri = null;
     if (lbls.length === 7) {
       const s = [0, 2, 4, 6].map(j => mod(semi(lbls[(k + j) % 7]) - semi(l)));
-      stack = CHORD_ORDER.find(t => { const c = CHORDS[t].labels.map(semi); return c.length === 4 && s.every(v => c.includes(v)); })
-        || CHORD_ORDER.find(t => { const c = CHORDS[t].labels.map(semi); return c.length === 3 && s.slice(0, 3).every(v => c.includes(v)); }) || null;
+      tri = CHORD_ORDER.find(t => { const c = CHORDS[t].labels.map(semi); return c.length === 3 && s.slice(0, 3).every(v => c.includes(v)); }) || null;
+      stack = CHORD_ORDER.find(t => { const c = CHORDS[t].labels.map(semi); return c.length === 4 && s.every(v => c.includes(v)); }) || tri;
     }
-    return {l, r, name:pn(spell(rn, l)), fits, stack};
+    return {l, r, name:pn(spell(rn, l)), fits, stack, tri};
   });
+}
+/* a seven-note scale's own chords: the triad and the 7th built in thirds on each note, numbered I to VII
+   (lower case for minor and diminished, ° diminished, + augmented, with the scale's own ♭ or ♯ in front) */
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII'];
+function roman(d){
+  const n = +String(d.l).replace(/\D/g, ''), acc = String(d.l).replace(/\d/g, ''), c = d.tri ? CHORDS[d.tri].labels.map(semi) : [];
+  const minor = c.includes(3) && !c.includes(4), dim = c.includes(6) && !c.includes(7), aug = c.includes(8) && !c.includes(7), r = ROMAN[(n - 1) % 7] || '?';
+  return acc.replace(/#/g, '♯').replace(/b/g, '♭') + (minor ? r.toLowerCase() : r) + (dim ? '°' : aug ? '+' : '');
+}
+function diaHtml(D, chip){
+  if (D.length !== 7 || !D.every(d => d.tri)) return '';
+  const col = d => `<div class="dia-c"><b>${roman(d)}</b>${chip(d, {t:d.tri, no5:false})}${d.stack && d.stack !== d.tri ? chip(d, {t:d.stack, no5:false}) : ''}</div>`;
+  return `<span class="rl">Built on each note · triads and 7ths</span><div class="dia">${D.map(col).join('')}</div>`;
 }
 function fitHtml(L, i){
   if (L.kind !== 'scale' || !SCALES[L.type] || SCALES[L.type].arp || L.type === 'chromatic') return '';
@@ -400,6 +413,7 @@ function fitHtml(L, i){
   return `<div class="fit">
     <div class="row" style="justify-content:flex-end">${ovs.length ? `<button type="button" class="btn" data-act="fitclear" data-i="${i}">Clear from the neck</button>` : ''}</div>
     <span class="info tip">Every note of these chords is in ${sname}, so the whole scale sounds right over them. Tap one to hear it and see its tones on the neck over the scale.</span>
+    ${diaHtml(D, chip)}
     <div class="row"><span class="rl">Tapping another chord</span><div class="seg">
       <button type="button" data-act="fitmulti" data-i="${i}" data-v="" aria-pressed="${!state.fitMulti}">Replaces it</button>
       <button type="button" data-act="fitmulti" data-i="${i}" data-v="1" aria-pressed="${!!state.fitMulti}">Adds to it</button></div></div>
@@ -477,7 +491,7 @@ function layerCard(L, i){
     const tabs = [['root', 'Root', pn(rn)], L.kind === 'intervals' ? null : ['type', 'Type', typeT],
       L.kind === 'chord' || (L.kind === 'scale' && L.type !== 'chromatic') ? ['pos', 'Position', posT] : null,
       ['flt', 'Notes', L.hidden.length ? `${layerLabels(L).length - L.hidden.length} of ${layerLabels(L).length}` : 'all'],
-      L.kind === 'scale' && !isArp(L) && L.type !== 'chromatic' ? ['fit', 'Chords', 'that fit'] : L.kind === 'chord' ? ['fit', 'Scales', 'that fit'] : null].filter(Boolean);
+      L.kind === 'scale' && !isArp(L) && L.type !== 'chromatic' ? ['fit', 'Chords', 'in this scale'] : L.kind === 'chord' ? ['fit', 'Scales', 'that fit'] : null].filter(Boolean);
     h += `<div class="lsum">${tabs.map(([k, a, v]) => `<button type="button" data-act="sec" data-i="${i}" data-v="${k}" aria-expanded="${secOpen === k}"><small>${a}</small><b>${v}</b></button>`).join('')}</div>`;
     h += `${sec('root')}<div class="row"><span class="rl">Root</span>${rootChips(L, i)}</div></div>`;
   }
@@ -571,7 +585,7 @@ function layerCard(L, i){
     h += `<div class="info">${info}</div>`;
     if (L.kind === 'scale' && GUIDE[L.type]) h += `<div class="row"><button type="button" class="btn" data-act="glearn" data-i="${i}">Learn this scale ▶</button></div>`;
     if (L.kind === 'scale' && L.type !== 'chromatic' && !L.pos) h += `<div class="row"><button type="button" class="btn" data-act="spphr" data-i="${i}">Hammer and pluck phrases ▶</button></div>`;
-    if (L.kind === 'scale') { const fh = fitHtml(L, i); if (fh) h += sec('fit') + fold('fit', 'Chords to play under it', state.layers.filter(x => x.fit === L.id).map(x => layerTitle(x).replace(/<[^>]+>/g, '')).join(', '), fh, false, 'insec') + '</div>'; }
+    if (L.kind === 'scale') { const fh = fitHtml(L, i); if (fh) h += sec('fit') + fold('fit', 'Chords in this scale', state.layers.filter(x => x.fit === L.id).map(x => layerTitle(x).replace(/<[^>]+>/g, '')).join(', '), fh, true, 'insec') + '</div>'; }
   }
   return h + '</div>';
 }

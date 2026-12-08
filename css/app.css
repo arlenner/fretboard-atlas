@@ -1311,3 +1311,8 @@ label.aimp{cursor:pointer}
 .mchip.m3{border-color:var(--m3); background:var(--m3); color:#fff}
 .mchip.mf{border-style:dashed; opacity:.7}
 .nghost{position:absolute; z-index:2; pointer-events:none; transform:translate(-50%, -50%)}      /* a note fading where it was (NeckMotion) */
+.dia{display:grid; grid-template-columns:repeat(7, minmax(0, 1fr)); gap:6px; width:100%}      /* a scale's own chords, I to VII */
+.dia-c{display:grid; gap:4px; justify-items:stretch; text-align:center}
+.dia-c > b{font-size:13px; color:var(--muted); font-variant-numeric:tabular-nums}
+.dia-c .chip{justify-content:center; padding-inline:4px; min-width:0}
+@media (max-width: 600px){ .dia{grid-template-columns:repeat(4, minmax(0, 1fr))} }
