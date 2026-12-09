@@ -408,7 +408,7 @@ body.pv-done .neck-wrap{display:none !important}
 .phbar{flex:0 0 auto} .phbar > small{font-weight:700}
 .phcols{display:flex}
 .phc{display:grid; box-sizing:border-box; width:calc(var(--pw, 20px) + var(--pl, 0px) + var(--pr, 0px)); justify-items:center; position:relative}
-.phc em{font-style:normal; font-size:11px; font-weight:700; color:var(--muted)}
+.phc em{font-style:normal; font-size:11px; line-height:14px; min-height:14px; font-weight:700; color:var(--muted)}
 .phc.h em{color:var(--accent)}
 .phc.st:not(:first-child){border-left:1px dashed var(--line)}
 .phc i{display:grid; place-items:center; width:100%; height:18px; font-style:normal; background:linear-gradient(var(--line), var(--line)) center/100% 1px no-repeat}

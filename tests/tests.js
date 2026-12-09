@@ -419,6 +419,9 @@
       const ph = F.phraseFor(S.layers[0]), cols = qa('.phc');
       eq(tn + ': a line for every string', cols.every(c => c.querySelectorAll(':scope > i').length === NS), true);
       eq(tn + ': each note on its own string, highest on top', cols.every((c, k) => { const r = [...c.querySelectorAll(':scope > i')].findIndex(x => x.querySelector('b')); return r === NS - 1 - ph.notes[k].s; }), true);
+      ['motif', 'hp'].forEach(kd => { click(`[data-act="spkind"][data-v="${kd}"]`);
+        const tops = qa('.phc').map(c => [...c.querySelectorAll(':scope > i')].map(x => Math.round(x.getBoundingClientRect().top)).join());
+        eq(tn + ' ' + kd + ': the string lines run straight across every column', new Set(tops).size, 1); });
     });
     S.tuning = tun0; Object.assign(S.layers[0], JSON.parse(keep)); S.folds.phr = f0; tab('practice'); tab('layers');
   });
