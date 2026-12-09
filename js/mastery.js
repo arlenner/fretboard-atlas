@@ -10,7 +10,7 @@ const Mastery = (() => {
     {id:'notes', name:'Note names', types:['find-note', 'name-note'], ms:2500, run:['name-note', 'find-note'], unit:'spots'},
     {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval'], unit:'spots'},
     {id:'chords', name:'Chords', types:['name-chord'], ms:7000, run:['name-chord'], unit:'root areas'},
-    {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'areas'},
+    {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'strings'},
     {id:'ear', name:'Ear', types:['ear-interval', 'ear-chord'], ms:0, run:[], unit:'sounds'}];
   /* the Ear layer isn't on the neck: each interval and each chord quality is a slot, graded like a fret. Its two groups
      stand in for areas, so the bars, the gaps and "Work on the gaps" work the same way. */
@@ -46,7 +46,7 @@ const Mastery = (() => {
   /* what a layer grades: every fret; or for chords, each root string (the lower four of the six) in each area, since a
      shape moves as a unit and one per fret would take hundreds of answers to fill. A chord key is "string:z<area>". */
   const croot = () => { const o = []; for (let s = loStr(); s <= tunNow().length - 3; s++) o.push(s); return o; };
-  const keyOf = (id, s, f) => { if (id !== 'chords') return s + ':' + f; const k = f > 20 ? -1 : zoneOf(f); return k < 0 ? null : s + ':z' + k; };
+  const keyOf = (id, s, f) => { if (id !== 'chords' && id !== 'scales') return s + ':' + f; const k = id === 'chords' && f > 20 ? -1 : zoneOf(f); return k < 0 ? null : s + ':z' + k; };      // scales: each string in each area
   const zoneOfKey = k => { const b = k.split(':')[1]; return b[0] === 'z' ? +b.slice(1) : zoneOf(+b); };
   function slots(id){
     const tun = tunNow(), out = [];
@@ -65,19 +65,26 @@ const Mastery = (() => {
   }
   /* scale positions, per area of the neck: the best clean tempo-test speed and the best rating of any scale played there */
   const posFret = key => { const m = /^scale\|[^|]*\|[^|]*\|f(\d+)/.exec(key || ''); return m ? +m[1] : null; };
-  // tapped out on the screen: graded like a fret, from the area's last 10 tries (any wrong note fails a try; quick is per note)
+  /* tapped out on the screen, each string of the position is graded on its own, like a fret, from its last 10 tries in that
+     area: a string is clean in a try when none of its notes was missed or had a wrong tap blamed on it (quick is per note).
+     Tries logged before strings were tracked count for every string. An area is as strong as its weakest string. */
   const TAP_MS = 1500;
   function scaleAreas(){
-    const now = Date.now(), Z = zones(), out = Z.map(() => ({lvl:0, clean:0, ms:0, last:0, rev:-1, n:0, taps:[]}));
+    const now = Date.now(), Z = zones(), NS = nStr(), out = Z.map(() => ({lvl:0, clean:0, ms:0, last:0, rev:-1, n:0, taps:[], rows:Array.from({length:NS}, () => [])}));
     practiceLog.forEach(e => { const f = posFret(e.key), k = f == null ? -1 : zoneOf(f); if (k < 0) return;
       const o = out[k]; o.ms += e.ms || 0; o.n++; o.last = Math.max(o.last, e.ts || 0); if (e.clean) o.clean = Math.max(o.clean, e.clean);
-      if (e.kind === 'tap' && e.tap) o.taps.push({ok:!!e.tap.ok, ms:e.tap.msn, t:e.ts || 0}); });
+      const T = e.kind === 'tap' && e.tap; if (!T || (T.tun && T.tun !== state.tuning)) return;
+      o.taps.push({ok:!!T.ok, ms:T.msn, t:e.ts || 0});
+      const by = Array.isArray(T.strs), bad = new Set(by && Array.isArray(T.bad) ? T.bad : []);
+      (by ? T.strs : o.rows.map((_, s) => s)).forEach(s => { if (o.rows[s]) o.rows[s].push({ok:by ? !bad.has(s) : !!T.ok, ms:T.msn, t:e.ts || 0}); }); });
     Object.entries((review && review.items) || {}).forEach(([key, r]) => { const f = posFret(key), k = f == null ? -1 : zoneOf(f); if (k < 0 || !r.n) return;
       const o = out[k]; o.rev = Math.max(o.rev, r.lvl); o.last = Math.max(o.last, r.last || 0); });
     out.forEach(o => {
-      const played = o.clean >= 110 || o.rev >= REV_KNOWN ? 3 : o.clean >= 80 || o.rev >= 2 ? 2 : o.n || o.rev >= 0 ? 1 : 0;
-      o.tap = o.taps.length ? grade(o.taps, TAP_MS, now) : null;
-      o.lvl = Math.max(played, o.tap ? o.tap.lvl : 0); o.fading = o.lvl >= 2 && !!o.last && now - o.last > FADE; delete o.taps; });
+      const played = o.clean >= 110 || o.rev >= REV_KNOWN ? 3 : o.clean >= 80 || o.rev >= 2 ? 2 : o.n || o.rev >= 0 ? 1 : 0;      // played on the guitar: the whole position
+      o.tap = o.taps.length ? grade(o.taps, TAP_MS, now) : null;      // whole tries, for the summary
+      o.str = o.rows.map(rows => { const t = rows.length ? grade(rows, TAP_MS, now) : null, lvl = Math.max(played, t ? t.lvl : 0);
+        return Object.assign({n:0}, t, {lvl, tap:t, fading:lvl >= 2 && !!o.last && now - o.last > FADE}); });
+      o.lvl = Math.min(...o.str.map(c => c.lvl)); o.fading = o.lvl >= 2 && !!o.last && now - o.last > FADE; delete o.taps; delete o.rows; });
     return out;
   }
   const score = c => c && c.lvl ? WEIGHT[c.lvl] * (c.fading ? 0.5 : 1) : 0;
@@ -98,10 +105,10 @@ const Mastery = (() => {
         zz.score /= zz.total; return zz;
       });
     } else if (id === 'scales') {
-      v.areas = scaleAreas();
-      v.areas.forEach((a, k) => { const zz = v.zones[k]; zz.cnt[a.lvl]++; zz.total = 1; zz.fading = a.fading ? 1 : 0; zz.score = score(a); zz.area = a; });
-    } else {
-      v.cells = cells(id);
+      v.areas = scaleAreas(); v.cells = new Map();
+      v.areas.forEach((a, k) => { v.zones[k].area = a; a.str.forEach((c, s) => v.cells.set(s + ':z' + k, c)); });
+    } else v.cells = cells(id);
+    if (v.cells) {      // every layer but Ear: count its slots per area
       v.cells.forEach((c, k) => { const zz = v.zones[zoneOfKey(k)]; if (!zz) return; zz.cnt[c.lvl]++; zz.total++; if (c.fading) zz.fading++; zz.score += score(c); });
       v.zones.forEach(zz => { zz.score = zz.total ? zz.score / zz.total : 0; });
     }
@@ -121,12 +128,16 @@ const Mastery = (() => {
     return pick(zz => (zz.cnt[1] * 3 + zz.fading * 2.5) / zz.total) || pick(zz => (zz.cnt[2] - zz.fading) / zz.total) || (fresh ? Object.assign({need:1}, fresh) : null);
   }
   const zName = z => z[0] === 0 ? `frets 0–${z[1]}` : `frets ${z[0]}–${z[1]}`;
+  // "1st and 2nd strings", highest string first
+  const strList = ss => { const a = ss.slice().sort((x, y) => y - x).map(s => strOrd(s)); return (a.length > 1 ? a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1] : a[0]) + (a.length > 1 ? ' strings' : ' string'); };
   function gapText(id, g){
     if (!g) return 'Every area here is mastered.';
     const c = g.zz.cnt, bits = [c[1] && `${c[1]} shaky`, g.zz.fading && `${g.zz.fading} fading`, c[0] && `${c[0]} not tried yet`].filter(Boolean);
     if (id === 'ear') { const weak = g.zz.items.filter(x => x.lvl === 1 || x.fading).map(x => x.lab).slice(0, 3);
       return `Next: ${g.zz.z[2].toLowerCase()}${weak.length ? ' · ' + weak.join(', ') : bits.length ? ' · ' + bits.join(', ') : ''}`; }
-    return id === 'scales' ? `Next: ${zName(g.zz.z)}${g.zz.area && g.zz.area.clean ? ` · clean at ${g.zz.area.clean} bpm so far` : g.zz.cnt[0] ? ' · not played yet' : ''}` : `Next: ${zName(g.zz.z)}${bits.length ? ' · ' + bits.join(', ') : ''}`;
+    if (id === 'scales') { const a = g.zz.area, weak = a ? a.str.map((c, s) => c.lvl === 1 || c.fading ? s : -1).filter(s => s >= 0) : [];
+      return `Next: ${zName(g.zz.z)}${weak.length && weak.length < a.str.length ? ` · weak on the ${strList(weak)}` : weak.length ? ' · every string still learning' : a && a.clean ? ` · clean at ${a.clean} bpm so far` : c[0] === g.zz.total ? ' · not played yet' : bits.length ? ' · ' + bits.join(', ') : ''}`; }
+    return `Next: ${zName(g.zz.z)}${bits.length ? ' · ' + bits.join(', ') : ''}`;
   }
 
   /* "Work on the gaps": a short quiz on the weakest area of this layer, leaning on its weakest frets; for scales, the
@@ -175,7 +186,7 @@ const Mastery = (() => {
       let style = st === 'box' ? 'box' : st === 'nps' ? 'nps' : rnd(['box', 'nps']);
       if (style === 'nps' && !npsClean(L, p.f)) style = 'box';
       drill = {root:L.root, type:L.type, pos:{s:0, f:p.f, style}, label:p.label, z, shown:false, t0:Date.now(),
-        mode:cfg().dmode, got:new Set(['0:' + p.f]), miss:0, done:null, flash:null};      // tapping: the notes found (the first is given), wrong taps
+        mode:cfg().dmode, got:new Set(['0:' + p.f]), bad:new Set(), miss:0, done:null, flash:null};      // tapping: the notes found (the first is given), the notes wrong taps were blamed on, wrong taps
       return true;
     }
     return false;
@@ -196,12 +207,18 @@ const Mastery = (() => {
     if (dHas(s, f)) { if (!d.got.has(k)) { d.got.add(k); if (sh.every(n => d.got.has(n.s + ':' + n.f))) tapDone(false); } return true; }
     const tun = tunNow(), m = tun[s] + f;
     if (sh.some(n => !d.got.has(n.s + ':' + n.f) && tun[n.s] + n.f === m)) { toast('Right note, but this position plays it on another string'); return true; }
+    // a wrong note is blamed on the note you were most likely after: the nearest one still to find on that string, else the nearest anywhere
+    const un = sh.filter(n => !d.got.has(n.s + ':' + n.f)), on = un.filter(n => n.s === s), near = (on.length ? on : un).reduce((a, n) => !a || Math.abs(n.s - s) * 4 + Math.abs(n.f - f) < Math.abs(a.s - s) * 4 + Math.abs(a.f - f) ? n : a, null);
+    if (near) d.bad.add(near.s + ':' + near.f);
     d.miss++; d.flash = {s, f}; return true;
   }
+  /* the try is over: each string of the position is clean unless one of its notes had a wrong tap blamed on it, or was
+     never found (Show me). The whole try is clean only with no wrong notes at all. */
   function tapDone(gave){
-    const d = drill, it = dItem(d), n = Math.max(1, dShape().length - 1), ms = Math.min(Date.now() - d.t0, 600000), ok = !gave && !d.miss;
-    d.done = {ok, gave, ms, n}; d.flash = null;
-    logEntry({kind:'tap', key:itemKey(it), title:logTitleFor(it), ms, tap:{ok, miss:d.miss, notes:n, found:d.got.size - 1, msn:Math.round(ms / n), gave:!!gave}});
+    const d = drill, sh = dShape(), it = dItem(d), n = Math.max(1, sh.length - 1), ms = Math.min(Date.now() - d.t0, 600000), ok = !gave && !d.miss;
+    const strs = [...new Set(sh.map(x => x.s))].sort((a, b) => a - b), bad = strs.filter(s => sh.some(x => x.s === s && (d.bad.has(x.s + ':' + x.f) || !d.got.has(x.s + ':' + x.f))));
+    d.done = {ok, gave, ms, n, strs, bad}; d.flash = null;
+    logEntry({kind:'tap', key:itemKey(it), title:logTitleFor(it), ms, tap:{ok, miss:d.miss, notes:n, found:d.got.size - 1, msn:Math.round(ms / n), gave:!!gave, strs, bad, tun:state.tuning}});
   }
   function drillMark(how){
     if (!drill) return;
@@ -221,11 +238,11 @@ const Mastery = (() => {
       const D = d.done, sec = D ? (D.ms / 1000).toFixed(0) + ' s' : '';
       const res = !D ? `${d.got.size - 1} of ${dShape().length - 1} notes${d.miss ? ` · <b>${d.miss} wrong</b>` : ''}`
         : D.ok ? `✓ Clean: all ${D.n} notes in ${sec}, ${(D.ms / D.n / 1000).toFixed(1)} s a note`
-        : D.gave ? 'Shown: logged as a miss. The notes you didn’t find are outlined.' : `All found, but ${d.miss} wrong: logged as a miss`;
+        : `${D.gave ? 'Shown.' : `All found, ${d.miss} wrong.`} ${D.strs.length - D.bad.length} of ${D.strs.length} strings clean${D.bad.length ? ` · work on the ${strList(D.bad)}` : ''}. The outlined notes are the ones you missed or tapped wrong first.`;
       return `<div class="mdrill">
       <span class="rl">Scale drill · ${zName(d.z)}</span>${mode}
       <div class="mdname">${nm}</div>
-      <span class="opt-note">${where} Tap every other note of it on the neck, from memory. A wrong note fails the try.</span>
+      <span class="opt-note">${where} Tap every other note of it on the neck, from memory. A wrong note counts against the string you were on.</span>
       <div class="mdprog${D ? (D.ok ? ' ok' : ' bad') : ''}" role="status">${res}</div>
       <div class="row">${D ? '<button type="button" class="btn primary" data-act="mdmark" data-v="next">Next scale ▶</button>'
         : '<button type="button" class="btn" data-act="mdmark" data-v="giveup">Show me</button><button type="button" class="btn" data-act="mdmark" data-v="skip">Skip</button>'}
@@ -255,7 +272,7 @@ const Mastery = (() => {
     const d = drill, first = s === 0 && f === d.pos.f, tapM = d.mode === 'tap', got = tapM && d.got.has(s + ':' + f);
     if (!first && !(tapM ? got || (!!d.done && dHas(s, f)) : d.shown && dHas(s, f))) return null;
     const iv = mod(tunNow()[s] + f - d.root);
-    return {lab:SCALES[d.type].labels.find(l => mod(semi(l)) === iv) || '', first, missed:tapM && !first && !got};
+    return {lab:SCALES[d.type].labels.find(l => mod(semi(l)) === iv) || '', first, missed:tapM && !first && (!got || !!d.done && d.bad.has(s + ':' + f))};
   }
   function dot(s, f){
     const v = view();
@@ -263,15 +280,14 @@ const Mastery = (() => {
       if (drill.flash && drill.flash.s === s && drill.flash.f === f) return '<span class="dot qbad" aria-label="not in this position">✕</span>';
       const x = dDeg(s, f); if (!x) return '';
       return `<span class="dot mdr${x.lab === '1' ? ' mr' : ''}${x.first ? ' m1st' : ''}${x.missed ? ' mmiss' : ''}" aria-label="${x.first ? 'start here, ' : ''}${x.missed ? 'missed, ' : ''}${esc(x.lab)}">${pl(x.lab)}</span>`; }
-    if (v.id === 'scales') { const k = zoneOf(f); if (k < 0) return ''; const a = v.areas[k]; return `<span class="dot mst mz m${a.lvl}${a.fading ? ' mf' : ''}" aria-hidden="true"></span>`; }
     const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return '';
-    return `<span class="dot mst${v.id === 'chords' ? ' mz' : ''} m${c.lvl}${c.fading ? ' mf' : ''}" aria-label="${LV[c.lvl]}${c.fading ? ', fading' : ''}"></span>`;
+    return `<span class="dot mst${v.id === 'chords' || v.id === 'scales' ? ' mz' : ''} m${c.lvl}${c.fading ? ' mf' : ''}" aria-label="${LV[c.lvl]}${c.fading ? ', fading' : ''}"></span>`;
   }
   function tapText(s, f){
     const v = view(), where = `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(TUNINGS[state.tuning].midi[s] + f))}`;
     if (drillOn()) { const x = dDeg(s, f); return x ? `${where} · the ${pl(x.lab)}${x.first ? ' · start here' : ''}` : where; }      // no hint about notes still hidden
-    if (v.id === 'scales') { const k = zoneOf(f), a = k < 0 ? null : v.areas[k]; if (!a) return where;
-      return `${zName(v.zones[k].z)} · ${LV[a.lvl]}${a.fading ? ', fading' : ''}${a.clean ? ` · clean at ${a.clean} bpm` : ''}${a.tap ? ` · ${a.tap.ok} of the last ${a.tap.n} tapped clean` : ''}${a.ms ? ` · ${Math.round(a.ms / 60000)} min played` : ''}`; }
+    if (v.id === 'scales') { const k = zoneOf(f), a = k < 0 ? null : v.areas[k], c = a && a.str[s]; if (!c) return where;
+      return `Scales on the ${strOrd(s)} string, ${zName(v.zones[k].z)} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.tap ? ` · ${c.tap.ok} of the last ${c.tap.n} tapped clean` : ''}${a.clean ? ` · the whole position clean at ${a.clean} bpm` : ''}${a.ms ? ` · ${Math.round(a.ms / 60000)} min in this area` : ''}`; }
     const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return where + (v.id === 'chords' ? ' · chords are tracked by their root, on the lower four strings' : '');
     if (v.id === 'chords') return `Chords rooted on the ${strOrd(s)} string, ${zName(v.zones[zoneOfKey(k)].z)} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.n ? ` · ${c.ok} of the last ${c.n} right${c.med ? ` · ${(c.med / 1000).toFixed(1)} s` : ''}` : ''}`;
     return `${where} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.n ? ` · ${c.ok} of the last ${c.n} right${c.med ? ` · ${(c.med / 1000).toFixed(1)} s` : ''}` : ''}`;
@@ -279,23 +295,23 @@ const Mastery = (() => {
   const chip = (l, t) => `<span><i class="mk m${l}"></i>${t}</span>`;
   function legend(){
     const v = view(), L = layer(v.id);
-    if (drillOn()) return `<span><b>Scale drill · ${esc(scaleTitle(drill.root, drill.type))}</b><span class="lg-tip"> · ${drill.mode === 'tap' ? (drill.done ? 'the whole position: the outlined notes are the ones you missed' : 'tap the rest of the position from memory') : drill.shown ? 'the position, with each note’s degree' : 'only the first note shows: play the rest from memory'}</span></span>`;
+    if (drillOn()) return `<span><b>Scale drill · ${esc(scaleTitle(drill.root, drill.type))}</b><span class="lg-tip"> · ${drill.mode === 'tap' ? (drill.done ? 'the whole position: the outlined notes are the ones you missed or tapped wrong first' : 'tap the rest of the position from memory') : drill.shown ? 'the position, with each note’s degree' : 'only the first note shows: play the rest from memory'}</span></span>`;
     return `<span><b>Mastering the neck · ${L.name}</b><span class="lg-tip"> · ${v.cnt[3]} of ${v.total} ${L.unit}${unitWhy(L)} mastered</span></span>
       ${chip(3, 'mastered')}${chip(2, 'solid')}${chip(1, 'learning')}${chip(0, 'not yet')}<span><i class="mk m3 mf"></i>fading</span><span class="lg-tip">tap a fret for details</span>`;
   }
   // say what a spot is, so 150 or 200 doesn't read as frets along the neck
-  const unitWhy = L => L.unit === 'spots' ? ` (${nStr()} strings × frets 0–${top()})` : '';
+  const unitWhy = L => L.unit === 'spots' ? ` (${nStr()} strings × frets 0–${top()})` : L.id === 'scales' ? ` (${nStr()} strings × ${zones().length} areas)` : '';
   const bar = (cnt, total) => `<span class="mbar">${[3, 2, 1].map(l => cnt[l] ? `<i class="m${l}" style="width:${cnt[l] / total * 100}%"></i>` : '').join('')}</span>`;
   function card(){
     const c = cfg(), v = view(), L = layer(c.layer), g = gaps(c.layer);
     const tabs = `<div class="seg mlayers">${LAYERS.map(l => { const x = view(l.id); return `<button type="button" data-act="mlayer" data-v="${l.id}" aria-pressed="${c.layer === l.id}">${l.name}<small>${x.pct}%</small></button>`; }).join('')}</div>`;
     const counts = `<div class="mcounts">${[3, 2, 1, 0].map(l => chip(l, `${v.cnt[l]} ${LV[l].toLowerCase()}`)).join('')}${v.fading ? `<span><i class="mk m3 mf"></i>${v.fading} fading</span>` : ''}</div>`;
-    const rows = v.zones.map(zz => `<div class="mzone"><b>${zz.z[2]}</b>${bar(zz.cnt, zz.total || 1)}<small>${c.layer === 'scales' ? (zz.area.clean ? `clean ${zz.area.clean} bpm` : zz.area.tap ? `${zz.area.tap.ok} of ${zz.area.tap.n} tapped clean` : LV[zz.area.lvl].toLowerCase()) : `${zz.cnt[3]} of ${zz.total}`}${zz.fading && c.layer !== 'scales' ? ` · ${zz.fading} fading` : ''}</small></div>`).join('');
+    const rows = v.zones.map(zz => `<div class="mzone"><b>${zz.z[2]}</b>${bar(zz.cnt, zz.total || 1)}<small>${c.layer === 'scales' ? (zz.cnt[0] === zz.total ? 'not yet' : `${zz.cnt[3] + zz.cnt[2]} of ${zz.total} strings solid${zz.area.clean ? ` · clean ${zz.area.clean} bpm` : ''}`) : `${zz.cnt[3]} of ${zz.total}`}${zz.fading ? ` · ${zz.fading} fading` : ''}</small></div>`).join('');
     const how = {notes:'Mastered: 9 of your last 10 answers on that fret right, typically under 2.5 s. Solid: 3 in 4 right. Fading: solid or better, but not tested in 3 weeks.',
       ivs:'Mastered: 9 of your last 10 right on that fret, typically under 3.5 s. Solid: 3 in 4 right. Fading: not tested in 3 weeks.',
       chords:'Each chord counts for the string its root is on, in its area of the neck. Mastered: 9 of your last 10 right, typically under 7 s. Solid: 3 in 4 right.',
       ear:'Each interval and chord quality is graded on its own, from Hear the interval and Hear the chord. Mastered: 9 of your last 10 right, typically within 4 s (5 s for chords). Solid: 3 in 4 right. Fading: not heard in 3 weeks.',
-      scales:'The drill names a random scale and position in your weakest area. Tapping it out: a try is clean with no wrong notes; an area is solid at 3 of your last 4 tries clean, mastered at 9 of 10 and typically under 1.5 s a note. Playing it: solid once clean at 80 bpm (in the drill or a tempo test) or rated well twice, mastered at 110 bpm or once you know it. Fading: not practised in 3 weeks.'}[c.layer];
+      scales:'The drill names a random scale and position in your weakest area. Tapping it out, each string of the position is graded on its own: it is clean in a try when you found its notes with no wrong tap on the way; it is solid at 3 of its last 4 tries clean in that area, mastered at 9 of 10 and typically under 1.5 s a note. A wrong tap counts against the note you were most likely after, and Show me against the notes you hadn’t found. Playing it: solid once clean at 80 bpm (in the drill or a tempo test) or rated well twice, mastered at 110 bpm or once you know it. Fading: not practised in 3 weeks.'}[c.layer];
     const ear = c.layer !== 'ear' ? '' : v.zones.map(zz => `<div class="mchips"><span class="rl">${zz.z[2]}</span>${zz.items.map(x => `<span class="mchip m${x.lvl}${x.fading ? ' mf' : ''}" title="${LV[x.lvl]}${x.fading ? ', fading' : ''}${x.n ? `: ${x.ok} of the last ${x.n} right` : ''}">${x.lab}${x.n ? `<small>${x.ok}/${x.n}</small>` : ''}</span>`).join('')}</div>`).join('');
     const pool = c.layer === 'scales' ? `<div class="row"><span class="rl">Drill from</span><div class="seg">${[['common', 'Common scales'], ['all', 'Every scale']].map(([k, t]) => `<button type="button" data-act="mpool" data-v="${k}" aria-pressed="${c.pool === k}">${t}</button>`).join('')}</div></div>` : '';
     return `<div class="card mastery">

@@ -1339,7 +1339,7 @@
       tapAll();
       let e = practiceLog[practiceLog.length - 1];
       eq('all found, but a wrong note fails the try', [practiceLog.length - n0, e.kind, e.tap.ok, e.tap.miss].join(), '1,tap,false,1');
-      has('and says so', txt('.mdprog'), '1 wrong: logged as a miss');
+      has('and says so', txt('.mdprog'), 'All found, 1 wrong.');
       click('.mastery [data-act="mdmark"][data-v="next"]');
       eq('Next brings a new hidden scale', [M.drill().done, qa('.dot.mdr').length].join(), ',1');
       tapAll(); e = practiceLog[practiceLog.length - 1];
@@ -1350,6 +1350,16 @@
       click('.mastery [data-act="mdmark"][data-v="giveup"]'); e = practiceLog[practiceLog.length - 1];
       eq('Show me logs a miss', [e.tap.ok, e.tap.gave].join(), 'false,true');
       eq('and outlines the notes you didn’t find', qa('.dot.mdr.mmiss').length, shape().length - 2);
+      click('.mastery [data-act="mdmark"][data-v="next"]');
+      { // a wrong tap on the top string counts against that string only
+        const sh = shape(), top = Math.max(...sh.map(n => n.s)), ps = new Set(sh.map(n => tun[n.s] + n.f)); let wf = -1;
+        for (let f = 0; f <= 15 && wf < 0; f++) if (!ps.has(tun[top] + f)) wf = f;
+        cell(top, wf); tapAll(); e = practiceLog[practiceLog.length - 1];
+        eq('every string is in the try', e.tap.strs.length, tun.length);
+        eq('the wrong tap is blamed on the top string', e.tap.bad.join(), String(top));
+        has('the others are clean', txt('.mdprog'), (tun.length - 1) + ' of ' + tun.length + ' strings clean');
+        has('and it names the string to work on', txt('.mdprog'), 'work on the 1st string');
+        eq('the note you were after is outlined', qa('.dot.mdr.mmiss').length, 1); }
       click('.mastery [data-act="mdmode"][data-v="play"]');
       eq('Play it switches the drill back', [M.drill().mode, txt('.mdrill').includes('Clean at')].join(), 'play,true');
       S().mastery.dmode = 'tap';
@@ -1363,6 +1373,20 @@
       eq('2 of 4: still learning', M.scaleAreas()[0].lvl, 1);
       practiceLog = Array.from({length:10}, (_, k) => Object.assign(tp(true, k), {tap:{ok:true, miss:0, notes:14, msn:2500}}));
       eq('clean but slow: solid, not mastered', M.scaleAreas()[0].lvl, 2);
+      { // graded per string: a string you keep getting wrong stays weak while the rest of the position is mastered
+        const NS = tun.length, all = Array.from({length:NS}, (_, s) => s);
+        practiceLog = Array.from({length:10}, (_, k) => Object.assign(tp(false, k), {tap:{ok:false, miss:1, notes:14, msn:1000, strs:all, bad:[NS - 1], tun:S().tuning}}));
+        const v = M.view('scales'), a = M.scaleAreas()[0];
+        eq('the other strings are mastered', [0, 1, 2].map(s => a.str[s].lvl).join(), '3,3,3');
+        eq('the string you miss is still learning', a.str[NS - 1].lvl, 1);
+        eq('and the area is as strong as its weakest string', a.lvl, 1);
+        eq('the map counts strings', v.zones[0].total + ' ' + v.zones[0].cnt[3], NS + ' ' + (NS - 1));
+        click('[data-act="mlayer"][data-v="scales"]');
+        eq('the neck shows each string', !!q(`.cell[data-s="${NS - 1}"][data-f="2"] .dot.mst.m1`) && !!q('.cell[data-s="0"][data-f="2"] .dot.mst.m3'), true);
+        has('the next drill names the weak string', txt('.mastery'), 'weak on the 1st string');
+        cell(NS - 1, 2); has('tapping says how that string is doing', txt('#toast'), 'Scales on the 1st string, frets 0–4 · Learning · 0 of the last 10 tapped clean');
+        practiceLog = practiceLog.map(x => Object.assign({}, x, {tap:Object.assign({}, x.tap, {tun:'dropD'})}));
+        eq('tries in another tuning are left out', M.scaleAreas()[0].str[0].lvl, 1); }
       practiceLog = pl2; }
     practiceLog = pl; review = rv;
     { const k4 = answers; answers = [];
