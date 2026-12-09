@@ -411,6 +411,17 @@
     if (F.sp.on) click('[data-act="splay"][aria-pressed="true"]');
     Object.assign(S.layers[0], JSON.parse(keep)); const o = JSON.parse(pc); delete o.phr; Object.assign(S.playCfg, o); S.folds.phr = false; tab('practice'); tab('layers');
   });
+  run('phrase tab on a 7 or 8-string', () => {
+    const F = window.fretboardAtlas, S = F.state, keep = JSON.stringify(S.layers[0]), tun0 = S.tuning, f0 = S.folds.phr;
+    ['s8', 's7', 'std'].forEach(tn => {
+      S.tuning = tn; const NS = F.TUNINGS ? F.TUNINGS[tn].midi.length : {s8:8, s7:7, std:6}[tn];
+      Object.assign(S.layers[0], {kind:'scale', root:9, type:'dorian', hidden:[], visible:true, pos:{s:0, f:5, style:'box'}}); S.folds.phr = true; tab('practice'); tab('layers');
+      const ph = F.phraseFor(S.layers[0]), cols = qa('.phc');
+      eq(tn + ': a line for every string', cols.every(c => c.querySelectorAll(':scope > i').length === NS), true);
+      eq(tn + ': each note on its own string, highest on top', cols.every((c, k) => { const r = [...c.querySelectorAll(':scope > i')].findIndex(x => x.querySelector('b')); return r === NS - 1 - ph.notes[k].s; }), true);
+    });
+    S.tuning = tun0; Object.assign(S.layers[0], JSON.parse(keep)); S.folds.phr = f0; tab('practice'); tab('layers');
+  });
   run('motif phrases', () => {
     const F = window.fretboardAtlas, S = F.state, L = S.layers[0], keep = JSON.stringify(L), P = S.playCfg.phr, p0 = JSON.stringify(P), tun = [40, 45, 50, 55, 59, 64];
     const bad = new Set(); let n = 0, none = 0, endRoot = 0, endN = 0, s3 = 0, s3n = 0, steps = 0, leaps = 0, varied = 0; const kinds = {}, RH = {};

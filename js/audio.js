@@ -393,8 +393,9 @@ function motifFor(L){
 }
 /* the phrase as tab: one column a note, H or P above it (a motif: the statement's number over its first note) */
 function phraseTab(ph){
-  return `<div class="phtab" tabindex="0" role="img" aria-label="Tab: ${ph.notes.map(n => `${n.h ? 'hammer' : 'pluck'} string ${6 - n.s} fret ${n.f}`).join(', ')}">${[0, 1].map(b => { const ns = ph.notes.map((n, k) => Object.assign({k}, n)).filter(n => n.bar === b);
-    return `<div class="phbar"><small>${ph.chords[b]}</small><div class="phcols">${ns.map(n => `<span class="phc${n.h ? ' h' : ' p'}${n.start ? ' st' : ''} g${n.gn}${n.gi ? '' : ' gs'}${n.gi === n.gn - 1 ? ' ge' : ''}" data-phk="${n.k}"><em>${ph.kind === 'motif' ? (n.start ? n.cell + 1 : '') : n.h ? 'H' : 'P'}</em>${[5, 4, 3, 2, 1, 0].map(s => `<i>${n.s === s ? `<b>${n.f}</b>` : ''}</i>`).join('')}<u>${Math.abs(n.t - Math.round(n.t)) < 1e-6 ? Math.round(n.t) - b * 4 + 1 : n.tri === 1 ? '<i class="tr3" title="Triplet">3</i>' : ''}</u></span>`).join('')}</div></div>`; }).join('')}</div>`;
+  const NS = TUNINGS[state.tuning].midi.length, rows = Array.from({length:NS}, (_, j) => NS - 1 - j);      // highest string on top, however many there are
+  return `<div class="phtab" tabindex="0" role="img" aria-label="Tab: ${ph.notes.map(n => `${n.h ? 'hammer' : 'pluck'} string ${NS - n.s} fret ${n.f}`).join(', ')}">${[0, 1].map(b => { const ns = ph.notes.map((n, k) => Object.assign({k}, n)).filter(n => n.bar === b);
+    return `<div class="phbar"><small>${ph.chords[b]}</small><div class="phcols">${ns.map(n => `<span class="phc${n.h ? ' h' : ' p'}${n.start ? ' st' : ''} g${n.gn}${n.gi ? '' : ' gs'}${n.gi === n.gn - 1 ? ' ge' : ''}" data-phk="${n.k}"><em>${ph.kind === 'motif' ? (n.start ? n.cell + 1 : '') : n.h ? 'H' : 'P'}</em>${rows.map(s => `<i>${n.s === s ? `<b>${n.f}</b>` : ''}</i>`).join('')}<u>${Math.abs(n.t - Math.round(n.t)) < 1e-6 ? Math.round(n.t) - b * 4 + 1 : n.tri === 1 ? '<i class="tr3" title="Triplet">3</i>' : ''}</u></span>`).join('')}</div></div>`; }).join('')}</div>`;
 }
 function scaleRun(L){
   const fp = scalePosFor(L); if (!fp) return [];
