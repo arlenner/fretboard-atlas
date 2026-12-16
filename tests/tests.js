@@ -437,6 +437,12 @@
     click('[data-act="tristep"][data-v="1"]'); eq('▶ steps up to the next', on(), '3:5,4:5,5:3'); has('and says what it is', txt('.layers, .cards'), 'Root position');
     cell(3, 7); eq('tapping a new root keeps the strings and the place on the neck', [S.layers[0].root, S.layers[0].tri, T.cur(S.layers[0]).lo].join(), '2,3,2');
     click('[data-act="trig"][data-v="off"]'); eq('off goes back to the chord', S.layers[0].tri, null);
+    eq('sus4 triads too: Csus4 on the G, B and E strings', T.shapes(0, 'sus4', 3).map(x => x.inv + ':' + x.notes.map(n => n.f).join('/')).join(' '), '2:0/1/1 0:5/6/3 1:10/8/8 2:12/13/13 0:17/18/15 1:22/20/20');
+    Object.assign(S.layers[0], {root:0, type:'sus4', tri:null, triAt:null}); tab('practice'); tab('layers'); click('[data-act="trig"][data-v="3"]');
+    click('[data-act="triat"][data-v="8.1"]'); has('a sus chord’s inversion names its own bass note', txt('.cards'), '1st inversion of Csus4, the 4th in the bass');
+    Object.assign(S.layers[0], {type:'sus2'}); tab('practice'); tab('layers'); eq('and sus2', T.on(S.layers[0]) && T.list(S.layers[0]).length > 4, true);
+    { const k = S.quizCfg.tq; T.setCfg('sus'); const seen = new Set(); quiz = {range:'0-12', tq:T.cfg()}; for (let t = 0; t < 300; t++) { const x = T.next(null, null, null); if (x) seen.add(x.type); } quiz = null;
+      eq('Build the triad can ask sus chords', seen.has('sus2') && seen.has('sus4') && seen.has('aug'), true); S.quizCfg.tq = k; }
     S.layers.splice(0, S.layers.length, ...JSON.parse(keep)); S.tuning = tun0; tab('practice'); tab('layers');
   });
   run('build the triad, and pattern quizzes', () => {

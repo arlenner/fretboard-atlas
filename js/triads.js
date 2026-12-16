@@ -1,13 +1,15 @@
-/* Fretboard Atlas · Triads on three strings: every close-voiced major, minor, diminished and augmented triad on each group
+/* Fretboard Atlas · Triads on three strings: every close-voiced major, minor, diminished, augmented and sus triad on each group
    of three neighbouring strings, in root position and both inversions. Explore shows them on a chord or triad-arpeggio
    layer (the whole string group, or one shape at a time stepping up the neck); the Build the triad quiz names one and
    you tap its three notes, which the Triads layer of Mastering the neck grades per string group and area.
    One of the app's scripts, loaded in order by index.html; they share one scope (see js/README.md). */
 "use strict";
 const Triads = (() => {
-  const TYPES = ['maj', 'min', 'dim', 'aug'];
+  const TYPES = ['maj', 'min', 'dim', 'aug', 'sus2', 'sus4'];
   const INV = ['Root position', '1st inversion', '2nd inversion'], INV_SHORT = ['Root', '1st', '2nd'];
-  const INV_BASS = ['the root in the bass', 'the 3rd in the bass', 'the 5th in the bass'];
+  // which note is lowest: the root, then the chord's own middle and top notes (the 3rd and 5th, or a sus chord's 2nd or 4th)
+  const ORD = {2:'2nd', 3:'3rd', 4:'4th', 5:'5th'};
+  const bass = (type, k) => { const l = CHORDS[type].labels[k]; return k ? `the ${l.replace(/^b/, '♭').replace(/^#/, '♯').replace(/\d/, d => ORD[d] || d + 'th')} in the bass` : 'the root in the bass'; };
   const groups = () => Array.from({length:Math.max(0, nStr() - 2)}, (_, g) => g);
   const grpName = g => [0, 1, 2].map(k => pn(noteName(mod(tunNow()[g + k])))).join('–');
   const ivsOf = type => CHORDS[type].labels.map(semi);
@@ -58,13 +60,13 @@ const Triads = (() => {
     let h = `<div class="row"><span class="rl">Strings</span><div class="seg tgrp"><button type="button" data-act="trig" data-i="${i}" data-v="off" aria-pressed="${g == null}">Off</button>${groups().map(x => `<button type="button" data-act="trig" data-i="${i}" data-v="${x}" aria-pressed="${g === x}">${grpName(x)}</button>`).join('')}</div></div>`;
     if (g == null) return h + `<span class="info tip">Pick three strings to see every ${name} triad on them, in root position and both inversions${L.pos ? '. This replaces the position chosen above' : ''}.</span>`;
     const ls = list(L), one = cur(L), iv = invs(L), oi = one ? ls.findIndex(x => atOf(x) === atOf(one)) : -1;
-    h += `<div class="row"><span class="rl">Inversions</span>${[0, 1, 2].map(k => `<button type="button" class="chip tog${iv.includes(k) ? ' sel' : ''}" data-act="triinv" data-i="${i}" data-v="${k}" aria-pressed="${iv.includes(k)}" title="${INV[k]}: ${INV_BASS[k]}">${INV[k]}</button>`).join('')}</div>
+    h += `<div class="row"><span class="rl">Inversions</span>${[0, 1, 2].map(k => `<button type="button" class="chip tog${iv.includes(k) ? ' sel' : ''}" data-act="triinv" data-i="${i}" data-v="${k}" aria-pressed="${iv.includes(k)}" title="${INV[k]}: ${bass(T, k)}">${INV[k]}</button>`).join('')}</div>
       <div class="row"><button type="button" class="chip${one ? '' : ' sel'}" data-act="triat" data-i="${i}" data-v="all">All</button>
         <button type="button" class="ib" data-act="tristep" data-i="${i}" data-v="-1" aria-label="The shape below"${one && oi <= 0 ? ' disabled' : ''}>◀</button>
         <button type="button" class="ib" data-act="tristep" data-i="${i}" data-v="1" aria-label="The shape above"${one && oi >= ls.length - 1 ? ' disabled' : ''}>▶</button>
         ${ls.map(x => `<button type="button" class="chip${one && atOf(x) === atOf(one) ? ' sel' : ''}" data-act="triat" data-i="${i}" data-v="${atOf(x)}" title="${INV[x.inv]}: ${shapeText(T, x)}, low to high">${INV_SHORT[x.inv]} · ${x.lo}–${x.hi}</button>`).join('')}</div>`;
     h += one
-      ? `<div class="row"><button type="button" class="btn" data-act="triplay" data-i="${i}">▶ Play</button></div><span class="info tip"><b>${INV[one.inv]}</b> of ${name}, ${INV_BASS[one.inv]}: ${shapeText(T, one)} from the ${grpName(g).split('–')[0]} string up, frets ${one.lo}–${one.hi}. ▶ steps to the next shape up the neck.</span>`
+      ? `<div class="row"><button type="button" class="btn" data-act="triplay" data-i="${i}">▶ Play</button></div><span class="info tip"><b>${INV[one.inv]}</b> of ${name}, ${bass(T, one.inv)}: ${shapeText(T, one)} from the ${grpName(g).split('–')[0]} string up, frets ${one.lo}–${one.hi}. ▶ steps to the next shape up the neck.</span>`
       : `<span class="info tip">Every ${name} triad on the ${grpName(g)} strings. Going up the neck, each inversion leads into the next: root position, 1st, 2nd, then root again an octave up. Pick one to see it alone.</span>`;
     return h;
   }
@@ -85,10 +87,10 @@ const Triads = (() => {
   const legend = (L, who) => { const one = cur(L); return `<span class="lg-tip">${who || 'Triads: '}${grpName(L.tri)} strings · ${one ? `${INV[one.inv]}, frets ${one.lo}–${one.hi}` : invs(L).length === 3 ? 'every inversion' : invs(L).map(k => INV[k]).join(' and ')}</span>`; };
 
   /* ---- the Build the triad quiz: a triad, its inversion and its strings are named; tap its three notes ---- */
-  const SETS = {mm:'Major & minor', all:'+ dim & aug'};
+  const SETS = {mm:'Major & minor', all:'+ dim & aug', sus:'+ sus2 & sus4'};      // each adds to the one before
   const cfg = () => { const c = state.quizCfg.tq = Object.assign({set:'mm'}, state.quizCfg.tq || {}); if (!SETS[c.set]) c.set = 'mm'; return c; };
   function next(agg, last, W){
-    const types = (quiz.tq || cfg()).set === 'all' ? TYPES : ['maj', 'min'], [lo, hi] = QUIZ_RANGES[quiz.range];
+    const set = (quiz.tq || cfg()).set, types = set === 'sus' ? TYPES : set === 'all' ? TYPES.slice(0, 4) : ['maj', 'min'], [lo, hi] = QUIZ_RANGES[quiz.range];
     const type = agg ? weightedPick(types, id => W(agg.cts.get(id))) : rnd(types), root = Math.floor(Math.random() * 12), inv = Math.floor(Math.random() * 3);
     if (last && last.type === type && last.root === root && last.inv === inv) return null;
     const z = quiz.tz, cands = [];
@@ -105,7 +107,7 @@ const Triads = (() => {
     if (fits.length) { q.found.push({s, f}); if (q.found.length === 3) done(false); return; }
     q.miss++; quizFlash(s, f, false);
     const pc = mod(tunNow()[s] + f - q.root);
-    if (ivsOf(q.type).includes(pc)) toast(q.found.length ? 'A note of the chord, but not in this shape' : `A note of the chord, but this is the ${INV[q.inv].toLowerCase()}: ${INV_BASS[q.inv]}`);
+    if (ivsOf(q.type).includes(pc)) toast(q.found.length ? 'A note of the chord, but not in this shape' : `A note of the chord, but this is the ${INV[q.inv].toLowerCase()}: ${bass(q.type, q.inv)}`);
   }
   function done(gave){
     const q = quiz.q, x = q.ok.find(c => q.found.every(n => has(c, n.s, n.f))) || q.ok[0], ok = !gave && !q.miss;
@@ -117,7 +119,7 @@ const Triads = (() => {
     quizScored();
   }
   const giveUp = () => { if (quiz && quiz.q && !quiz.lock) done(true); };
-  const prompt = q => `Build <b>${chordName(q.root, q.type)}</b>, ${INV[q.inv].toLowerCase()} (${INV_BASS[q.inv]}), on the ${grpName(q.g)} strings${q.found.length ? ` · ${q.found.length}/3` : ''}${q.miss ? ` · <b class="badc">${q.miss} wrong</b>` : ''}`;
+  const prompt = q => `Build <b>${chordName(q.root, q.type)}</b>, ${INV[q.inv].toLowerCase()} (${bass(q.type, q.inv)}), on the ${grpName(q.g)} strings${q.found.length ? ` · ${q.found.length}/3` : ''}${q.miss ? ` · <b class="badc">${q.miss} wrong</b>` : ''}`;
   function dot(s, f){
     const q = quiz.q; if (!q) return '';
     const fl = quiz.flash; if (fl && fl.s === s && fl.f === f && !fl.ok) return '<span class="dot qbad">✕</span>';
