@@ -411,6 +411,85 @@
     if (F.sp.on) click('[data-act="splay"][aria-pressed="true"]');
     Object.assign(S.layers[0], JSON.parse(keep)); const o = JSON.parse(pc); delete o.phr; Object.assign(S.playCfg, o); S.folds.phr = false; tab('practice'); tab('layers');
   });
+  run('triads on three strings', () => {
+    const F = window.fretboardAtlas, S = F.state, T = Triads, tun0 = S.tuning, keep = JSON.stringify(S.layers); S.tuning = 'std'; S.layers.splice(1);      // the triads alone on the neck
+    eq('C major on the G, B and E strings, up the neck', T.shapes(0, 'maj', 3).map(x => x.inv + ':' + x.notes.map(n => n.f).join('/')).join(' '), '2:0/1/0 0:5/5/3 1:9/8/8 2:12/13/12 0:17/17/15 1:21/20/20');
+    { const tun = [40, 45, 50, 55, 59, 64], bad = new Set(); let n = 0;
+      for (let r = 0; r < 12; r++) T.TYPES.forEach(ty => [0, 1, 2, 3].forEach(g => { const xs = T.shapes(r, ty, g), want = CHORDS[ty].labels.map(l => (semi(l) + r) % 12);
+        if (![0, 1, 2].every(k => xs.some(x => x.inv === k))) bad.add('missing an inversion ' + r + ty + g);
+        xs.forEach(x => { n++; const m = x.notes.map(q => tun[q.s] + q.f);
+          if (new Set(m.map(p => p % 12)).size !== 3 || !m.every(p => want.includes(p % 12))) bad.add('notes ' + r + ty + g);
+          if (!(m[0] < m[1] && m[1] < m[2]) || m[2] - m[0] >= 12) bad.add('not close ' + r + ty + g);
+          if ((m[0] - r + 120) % 12 !== (semi(CHORDS[ty].labels[x.inv]) % 12)) bad.add('bass ' + r + ty + g);
+          if (x.hi - x.lo > 5 || x.notes.some((q, k) => q.s !== g + k)) bad.add('shape ' + r + ty + g); }); }));
+      eq('every triad, every string group: close, in its inversion, playable (' + n + ')', [...bad].slice(0, 3).join(' | '), ''); }
+    Object.assign(S.layers[0], {kind:'chord', root:0, type:'maj', pos:null, tri:null, triInv:null, triAt:null, hidden:[], visible:true}); S.folds.tri = true; tab('practice'); tab('layers');
+    eq('a chord layer offers triads', !!q('[data-act="trig"][data-v="3"]'), true);
+    click('[data-act="trig"][data-v="3"]');
+    const on = () => qa('.cell').filter(c => c.querySelector('.dot:not(.nm):not(.mute)')).map(c => c.dataset.s + ':' + c.dataset.f).sort().join();
+    const want = () => T.focus(S.layers[0]).shape.map(n => n.s + ':' + n.f).sort().join();
+    eq('the neck shows the triads on those strings only', [S.layers[0].tri, on() === want(), on().split(',').every(k => +k[0] >= 3)].join(), '3,true,true');
+    has('the legend says which strings', txt('#legend'), 'G–B–E strings');
+    click('[data-act="triinv"][data-v="1"]'); click('[data-act="triinv"][data-v="2"]');
+    eq('inversions can be left out', T.list(S.layers[0]).every(x => x.inv === 0) && on() === want(), true);
+    click('[data-act="triinv"][data-v="1"]'); click('[data-act="triinv"][data-v="2"]');
+    click('[data-act="tristep"][data-v="1"]'); eq('one shape at a time: the lowest first', on(), '3:0,4:1,5:0');
+    click('[data-act="tristep"][data-v="1"]'); eq('▶ steps up to the next', on(), '3:5,4:5,5:3'); has('and says what it is', txt('.layers, .cards'), 'Root position');
+    cell(3, 7); eq('tapping a new root keeps the strings and the place on the neck', [S.layers[0].root, S.layers[0].tri, T.cur(S.layers[0]).lo].join(), '2,3,2');
+    click('[data-act="trig"][data-v="off"]'); eq('off goes back to the chord', S.layers[0].tri, null);
+    S.layers.splice(0, S.layers.length, ...JSON.parse(keep)); S.tuning = tun0; tab('practice'); tab('layers');
+  });
+  run('build the triad, and pattern quizzes', () => {
+    const F = window.fretboardAtlas, S = F.state, Q = () => F.quiz, M = Mastery, tun0 = S.tuning, ans0 = answers; S.tuning = 'std'; answers = [];
+    const tunm = [40, 45, 50, 55, 59, 64];
+    tab('practice'); click('[data-act="qtype"][data-v="build-triad"]'); click('[data-act="qrange"][data-v="0-12"]'); click('[data-act="qstart"]');
+    let tq = Q().q;
+    has('it names the triad, the inversion and the strings', txt('#strip'), Triads.grpName(tq.g) + ' strings');
+    const other = tq.g ? 0 : 5; eq('other strings are dimmed', q(`.cell[data-s="${other}"][data-f="3"]`).classList.contains('dim'), true);
+    { const x = tq.ok[0], pcs = CHORDS[tq.type].labels.map(l => (semi(l) + tq.root) % 12); let w = null;
+      for (let f = 0; f <= 12 && !w; f++) if (!pcs.includes((tunm[tq.g] + f) % 12)) w = f;
+      cell(tq.g, w); eq('a wrong note is marked', [tq.miss, !!q('.dot.qbad')].join(), '1,true');
+      x.notes.forEach(n => cell(n.s, n.f));
+      const a = answers[answers.length - 1];
+      eq('all three found, but one wrong: one answer, a miss', [answers.length, a.q, a.ok, a.ct, a.inv, a.s, a.f].join(), ['1', 'build-triad', 'false', tq.type, tq.inv, tq.g, x.lo].join()); }
+    click('[data-act="qstop"]'); click('[data-act="qstart"]'); tq = Q().q; tq.ok[0].notes.forEach(n => cell(n.s, n.f));
+    eq('clean: right', answers[answers.length - 1].ok, true);
+    click('[data-act="qstop"]'); click('[data-act="qstart"]'); click('[data-act="qskip"]');
+    eq('Skip shows the shape and counts a miss', [qa('.dot.mmiss').length, answers[answers.length - 1].ok].join(), '3,false');
+    click('[data-act="qstop"]');
+    // mastery: a layer for triads, per string group and area
+    answers = Array.from({length:10}, (_, k) => ({t:Date.now() - k * 1000, q:'build-triad', tun:'std', ms:2000, ok:true, ct:'maj', inv:0, s:3, f:5}));
+    eq('ten quick, clean triads on the top strings in frets 5–8: mastered', M.view('triads').cells.get('3:z1').lvl, 3);
+    eq('counted per string group and area', M.view('triads').total, 4 * 3);
+    S.ptab = 'neck'; render(); click('[data-act="mlayer"][data-v="triads"]'); cell(3, 6); has('tapping says how that string group is doing', txt('#toast'), 'Triads on the G–B–E strings, frets 5–8 · Mastered');
+    click('.mastery [data-act="mgo"]');
+    eq('Work on the gaps builds triads in the weakest area', [Q().type, !!Q().tz, Q().q.ok.every(x => x.lo >= Q().tz[0] && x.lo <= Q().tz[1])].join(), 'build-triad,true,true');
+    click('[data-act="qstop"]'); click('[data-act="mlayer"][data-v="notes"]'); S.ptab = 'all'; render();
+    // a whole fret: every string, low to high
+    answers = []; click('[data-act="qtype"][data-v="name-fret"]'); click('[data-act="qstart"]');
+    const fr = Q().q.f;
+    eq('one string asked, the rest still to come', [qa('.dot.qask').length, qa('.dot.qnext').length].join(), '1,5');
+    eq('the other frets step back', q(`.cell[data-s="0"][data-f="${fr === 12 ? 11 : fr + 1}"]`).classList.contains('dim'), true);
+    has('it asks low string first', txt('#strip'), `Fret ${fr}: name the 6th string`);
+    tunm.forEach((m, s) => click(`#strip .qa[data-v="${s === 2 ? (m + fr + 1) % 12 : (m + fr) % 12}"]`));
+    eq('an answer per string, one wrong', [answers.length, answers.filter(a => a.ok).length, answers.every(a => a.q === 'name-fret' && a.f === fr)].join(), '6,5,true');
+    eq('the wrong one shows red, the rest green', [qa('.dot.qbad').length, qa('.dot.qok').length].join(), '1,5');
+    eq('done after the last string', Q().n, 1);
+    eq('it counts for Note names, on those spots', M.cells('notes').get('2:' + fr).n, 1);
+    click('[data-act="qstop"]');
+    // every place an interval sits around a root
+    answers = []; click('[data-act="qtype"][data-v="all-interval"]'); click('[data-act="qstart"]');
+    const iq = Q().q;
+    eq('two or more, all the interval, within 4 frets', iq.targets.length >= 2 && iq.targets.every(c => Math.abs(c.f - iq.root.f) <= 4 && (tunm[c.s] + c.f - iq.rpc + 120) % 12 === iq.iv), true);
+    has('it asks for every one', txt('#strip'), 'Find every');
+    iq.targets.slice(0, -1).forEach(c => cell(c.s, c.f)); eq('not done until all are found', [Q().n, qa('.dot.qok').length].join(), '0,' + (iq.targets.length - 1));
+    const lt = iq.targets[iq.targets.length - 1]; cell(lt.s, lt.f); eq('all found', [Q().n, answers.every(a => a.ok && a.q === 'all-interval')].join(), '1,true');
+    click('[data-act="qstop"]'); click('[data-act="qstart"]'); click('[data-act="qskip"]');
+    eq('Skip shows the ones not found', qa('.dot.mmiss').length, Q().q.targets.length);
+    click('[data-act="qstop"]');
+    eq('both feed their mastery layers', M.LAYERS.find(l => l.id === 'notes').types.includes('name-fret') && M.LAYERS.find(l => l.id === 'ivs').types.includes('all-interval'), true);
+    answers = ans0; S.tuning = tun0; click('[data-act="qtype"][data-v="find-note"]');
+  });
   run('phrase tab on a 7 or 8-string', () => {
     const F = window.fretboardAtlas, S = F.state, keep = JSON.stringify(S.layers[0]), tun0 = S.tuning, f0 = S.folds.phr;
     ['s8', 's7', 'std'].forEach(tn => {
@@ -1262,7 +1341,7 @@
     window.__sectionTest = true; S().ptab = 'today'; tab('practice'); S().ptab = 'neck'; render();
     eq('Practice opens on the neck', q('.ptabs [aria-selected=true]').dataset.v, 'neck');
     has('the mastery card', txt('.mastery'), '2 of 78 spots (6 strings × frets 0–12) mastered');
-    eq('a layer per skill', qa('[data-act="mlayer"]').length, 5);
+    eq('a layer per skill', qa('[data-act="mlayer"]').length, 6);
     has('guided lessons sit beside it', txt('.practice'), 'Guided lessons');
     eq('drawn on the neck: mastered', !!q('.cell[data-s="0"][data-f="5"] .dot.mst.m3'), true);
     eq('learning', !!q('.cell[data-s="2"][data-f="2"] .dot.mst.m1'), true);

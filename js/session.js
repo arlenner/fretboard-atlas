@@ -318,10 +318,10 @@ function renderPractice(){
     <div class="row">${quiz && quiz.mode !== 'session'
       ? '<button type="button" class="btn primary big-btn" data-act="qstop">End quiz</button>'
       : '<button type="button" class="btn primary big-btn" data-act="qstart">▶ Start quiz</button>'}</div>
-    ${fold('quiz', 'Adjust', `${qc.type === 'name-chord' ? ChordQuiz.cfgSummary(ChordQuiz.clean(qc.cq)) + ' · ' : ''}frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${['0-5', '0-12', '0-24'].map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
+    ${fold('quiz', 'Adjust', `${qc.type === 'name-chord' ? ChordQuiz.cfgSummary(ChordQuiz.clean(qc.cq)) + ' · ' : qc.type === 'build-triad' ? Triads.cfgSummary() + ' · ' : ''}frets ${qc.range.replace('-', '–')}${isIv ? ` · ${qc.ivs.length === POOL_ALL.length ? 'all intervals' : qc.ivs.map(ivLabel).join(' ')}` : ''} · ${QUIZ_LENGTHS[qc.length].label}${qc.focus === 'weak' ? ' · weak spots first' : ''}`, `<div class="row"><span class="rl">Frets</span><div class="seg">${['0-5', '0-12', '0-24'].map(k => `<button type="button" data-act="qrange" data-v="${k}" aria-pressed="${qc.range === k}">${k.replace('-', '–')}</button>`).join('')}</div>
       </div>
     ${isIv ? `<div class="row"><span class="rl">Intervals</span>${POOL_ALL.map(iv => `<button type="button" class="chip tog${qc.ivs.includes(iv) ? ' sel' : ''}" data-act="qiv" data-v="${iv}" aria-pressed="${qc.ivs.includes(iv)}" title="${intervalName(iv)}">${ivLabel(iv)}</button>`).join('')}<button type="button" class="btn" data-act="qpool" data-v="core" title="${POOL_CORE.map(ivLabel).join(' ')}">Core</button><button type="button" class="btn" data-act="qpool" data-v="all">All</button></div>` : ''}
-    ${qc.type === 'name-chord' ? ChordQuiz.cfgHtml(ChordQuiz.clean(qc.cq)) : ''}
+    ${qc.type === 'name-chord' ? ChordQuiz.cfgHtml(ChordQuiz.clean(qc.cq)) : qc.type === 'build-triad' ? Triads.cfgHtml() : ''}
     <div class="row"><span class="rl">Length</span><div class="seg">${Object.entries(QUIZ_LENGTHS).map(([k, l]) => `<button type="button" data-act="qlen" data-v="${k}" aria-pressed="${qc.length === k}">${l.label}</button>`).join('')}</div></div>
     <div class="row"><span class="rl">Questions</span><div class="seg">
       <button type="button" data-act="qfocus" data-v="random" aria-pressed="${(qc.focus || 'random') === 'random'}">Random</button>
@@ -495,6 +495,7 @@ function handlePractice(act, b){
     case 'qreplay': quizPlay(); return true;
     case 'mlayer': case 'mspan': case 'mgo': case 'mpool': case 'mdshow': case 'mdmark': case 'mdstop': case 'mdmode': return Mastery.handle(act, b);
     case 'cqcfg': ChordQuiz.setCfg(b.dataset.k, v); render(); return true;
+    case 'tqcfg': Triads.setCfg(v); render(); return true;
     case 'cqpick': ChordQuiz.pick(v); return true;
     case 'cqkey': ChordQuiz.key(v); return true;
     case 'cqcheck': ChordQuiz.check(); return true;
@@ -586,6 +587,9 @@ function handlePractice(act, b){
       logArmed = false; practiceLog = []; saveLog(); toast('Practice log cleared'); render(); return true;
     case 'qskip':
       if (!quiz || quiz.lock) return true;
+      if (quiz.type === 'build-triad') { Triads.giveUp(); render(); return true; }      // shows the shape and counts it missed
+      if (quiz.type === 'name-fret') { const q = quiz.q; for (let s = nfCur(q); s >= 0; s = nfCur(q)) { const pc = mod(TUNINGS[state.tuning].midi[s] + q.f); recAnswer({ok:false, s, f:q.f, pc, skip:true}); q.res.push({ok:false, picked:-1}); quiz.bad++; } quiz.lock = true; quiz.reveal = {ok:false}; quizScored(); render(); return true; }
+      if (quiz.type === 'all-interval') { const q = quiz.q; q.targets.filter(c => !q.found.some(x => x.s === c.s && x.f === c.f)).forEach(c => recAnswer({ok:false, s:c.s, f:c.f, iv:q.iv, skip:true})); quiz.bad++; quiz.lock = true; quiz.reveal = {ok:false}; quizScored(); render(); return true; }
       {  // a skip counts as a miss for whatever was asked
         const q = quiz.q;
         if (quiz.type === 'find-note') q.targets.filter(c => !q.found.some(x => x.s === c.s && x.f === c.f)).forEach(c => recAnswer({ok:false, s:c.s, f:c.f, pc:q.pc, skip:true}));

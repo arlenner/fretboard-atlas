@@ -7,9 +7,10 @@ const Mastery = (() => {
   const D = 864e5, FADE = 21 * D, WIN = 10;
   /* id, name, the quizzes that count, how fast a mastered answer is (ms), the quizzes "Work on the gaps" runs, what a slot is */
   const LAYERS = [
-    {id:'notes', name:'Note names', types:['find-note', 'name-note'], ms:2500, run:['name-note', 'find-note'], unit:'spots'},
-    {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval'], unit:'spots'},
+    {id:'notes', name:'Note names', types:['find-note', 'name-note', 'name-fret'], ms:2500, run:['name-note', 'find-note', 'name-fret'], unit:'spots'},
+    {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'all-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval', 'all-interval'], unit:'spots'},
     {id:'chords', name:'Chords', types:['name-chord'], ms:7000, run:['name-chord'], unit:'root areas'},
+    {id:'triads', name:'Triads', types:['build-triad'], ms:5000, run:['build-triad'], unit:'string groups'},
     {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'strings'},
     {id:'ear', name:'Ear', types:['ear-interval', 'ear-chord'], ms:0, run:[], unit:'sounds'}];
   /* the Ear layer isn't on the neck: each interval and each chord quality is a slot, graded like a fret. Its two groups
@@ -46,11 +47,14 @@ const Mastery = (() => {
   /* what a layer grades: every fret; or for chords, each root string (the lower four of the six) in each area, since a
      shape moves as a unit and one per fret would take hundreds of answers to fill. A chord key is "string:z<area>". */
   const croot = () => { const o = []; for (let s = loStr(); s <= tunNow().length - 3; s++) o.push(s); return o; };
-  const keyOf = (id, s, f) => { if (id !== 'chords' && id !== 'scales') return s + ':' + f; const k = id === 'chords' && f > 20 ? -1 : zoneOf(f); return k < 0 ? null : s + ':z' + k; };      // scales: each string in each area
+  // chords: each root string in each area; triads: each group of three strings (by its lowest) in each area; scales: each string in each area
+  const zoned = id => id === 'chords' || id === 'triads' || id === 'scales';
+  const keyOf = (id, s, f) => { if (!zoned(id)) return s + ':' + f; if (id === 'triads' && (s < 0 || s > nStr() - 3)) return null; const k = id !== 'scales' && f > 20 ? -1 : zoneOf(f); return k < 0 ? null : s + ':z' + k; };
   const zoneOfKey = k => { const b = k.split(':')[1]; return b[0] === 'z' ? +b.slice(1) : zoneOf(+b); };
   function slots(id){
     const tun = tunNow(), out = [];
     if (id === 'chords') croot().forEach(s => zones().forEach((z, k) => { if (z[0] <= 20) out.push(s + ':z' + k); }));
+    else if (id === 'triads') Triads.groups().forEach(s => zones().forEach((z, k) => { if (z[0] <= 20) out.push(s + ':z' + k); }));
     else for (let s = 0; s < tun.length; s++) for (let f = 0; f <= top(); f++) out.push(s + ':' + f);
     return out;
   }
@@ -155,11 +159,11 @@ const Mastery = (() => {
       return true;
     }
     if (id === 'scales') return drillStart(z);
-    const lo = id === 'chords' ? Math.max(0, z[0] - 1) : z[0], hi = id === 'chords' ? Math.min(24, z[1] + 2) : z[1], key = lo + '-' + hi;    // chord shapes need a little room
+    const wide = id === 'chords' || id === 'triads', lo = wide ? Math.max(0, z[0] - 1) : z[0], hi = id === 'triads' ? Math.min(24, z[1] + 5) : id === 'chords' ? Math.min(24, z[1] + 2) : z[1], key = lo + '-' + hi;    // chord shapes need a little room
     if (!QUIZ_RANGES[key]) QUIZ_RANGES[key] = [lo, hi];
     const type = L.run[runs++ % L.run.length];
     state.tab = 'practice'; state.ptab = 'neck';
-    quizStart({type, range:key, focus:'weak', mode:'count', limit:10, secs:0, endsAt:0, gap:id});
+    quizStart(Object.assign({type, range:key, focus:'weak', mode:'count', limit:10, secs:0, endsAt:0, gap:id}, id === 'triads' ? {tz:[z[0], z[1]]} : {}));      // triads: shapes whose lowest fret is in the area
     toast(`${L.name}, ${zName(z)}: 10 questions, leaning on what you miss`);
     return true;
   }
@@ -281,14 +285,15 @@ const Mastery = (() => {
       const x = dDeg(s, f); if (!x) return '';
       return `<span class="dot mdr${x.lab === '1' ? ' mr' : ''}${x.first ? ' m1st' : ''}${x.missed ? ' mmiss' : ''}" aria-label="${x.first ? 'start here, ' : ''}${x.missed ? 'missed, ' : ''}${esc(x.lab)}">${pl(x.lab)}</span>`; }
     const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return '';
-    return `<span class="dot mst${v.id === 'chords' || v.id === 'scales' ? ' mz' : ''} m${c.lvl}${c.fading ? ' mf' : ''}" aria-label="${LV[c.lvl]}${c.fading ? ', fading' : ''}"></span>`;
+    return `<span class="dot mst${zoned(v.id) ? ' mz' : ''} m${c.lvl}${c.fading ? ' mf' : ''}" aria-label="${LV[c.lvl]}${c.fading ? ', fading' : ''}"></span>`;
   }
   function tapText(s, f){
     const v = view(), where = `${strOrd(s)} string, ${f ? 'fret ' + f : 'open'} · ${pn(noteName(TUNINGS[state.tuning].midi[s] + f))}`;
     if (drillOn()) { const x = dDeg(s, f); return x ? `${where} · the ${pl(x.lab)}${x.first ? ' · start here' : ''}` : where; }      // no hint about notes still hidden
     if (v.id === 'scales') { const k = zoneOf(f), a = k < 0 ? null : v.areas[k], c = a && a.str[s]; if (!c) return where;
       return `Scales on the ${strOrd(s)} string, ${zName(v.zones[k].z)} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.tap ? ` · ${c.tap.ok} of the last ${c.tap.n} tapped clean` : ''}${a.clean ? ` · the whole position clean at ${a.clean} bpm` : ''}${a.ms ? ` · ${Math.round(a.ms / 60000)} min in this area` : ''}`; }
-    const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return where + (v.id === 'chords' ? ' · chords are tracked by their root, on the lower four strings' : '');
+    const k = keyOf(v.id, s, f), c = k && v.cells.get(k); if (!c) return where + (v.id === 'chords' ? ' · chords are tracked by their root, on the lower four strings' : v.id === 'triads' ? ' · triads are tracked by the lowest of their three strings' : '');
+    if (v.id === 'triads') return `Triads on the ${Triads.grpName(s)} strings, ${zName(v.zones[zoneOfKey(k)].z)} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.n ? ` · ${c.ok} of the last ${c.n} right${c.med ? ` · ${(c.med / 1000).toFixed(1)} s` : ''}` : ''}`;
     if (v.id === 'chords') return `Chords rooted on the ${strOrd(s)} string, ${zName(v.zones[zoneOfKey(k)].z)} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.n ? ` · ${c.ok} of the last ${c.n} right${c.med ? ` · ${(c.med / 1000).toFixed(1)} s` : ''}` : ''}`;
     return `${where} · ${LV[c.lvl]}${c.fading ? ', fading' : ''}${c.n ? ` · ${c.ok} of the last ${c.n} right${c.med ? ` · ${(c.med / 1000).toFixed(1)} s` : ''}` : ''}`;
   }
@@ -300,7 +305,7 @@ const Mastery = (() => {
       ${chip(3, 'mastered')}${chip(2, 'solid')}${chip(1, 'learning')}${chip(0, 'not yet')}<span><i class="mk m3 mf"></i>fading</span><span class="lg-tip">tap a fret for details</span>`;
   }
   // say what a spot is, so 150 or 200 doesn't read as frets along the neck
-  const unitWhy = L => L.unit === 'spots' ? ` (${nStr()} strings × frets 0–${top()})` : L.id === 'scales' ? ` (${nStr()} strings × ${zones().length} areas)` : '';
+  const unitWhy = L => L.unit === 'spots' ? ` (${nStr()} strings × frets 0–${top()})` : L.id === 'triads' ? ` (${Triads.groups().length} string groups × ${zones().filter(z => z[0] <= 20).length} areas)` : L.id === 'scales' ? ` (${nStr()} strings × ${zones().length} areas)` : '';
   const bar = (cnt, total) => `<span class="mbar">${[3, 2, 1].map(l => cnt[l] ? `<i class="m${l}" style="width:${cnt[l] / total * 100}%"></i>` : '').join('')}</span>`;
   function card(){
     const c = cfg(), v = view(), L = layer(c.layer), g = gaps(c.layer);
@@ -310,6 +315,7 @@ const Mastery = (() => {
     const how = {notes:'Mastered: 9 of your last 10 answers on that fret right, typically under 2.5 s. Solid: 3 in 4 right. Fading: solid or better, but not tested in 3 weeks.',
       ivs:'Mastered: 9 of your last 10 right on that fret, typically under 3.5 s. Solid: 3 in 4 right. Fading: not tested in 3 weeks.',
       chords:'Each chord counts for the string its root is on, in its area of the neck. Mastered: 9 of your last 10 right, typically under 7 s. Solid: 3 in 4 right.',
+      triads:'Build the triad names a triad, its inversion and three strings; you tap its notes. Each counts for its string group in the area of its lowest fret. Mastered: 9 of your last 10 built with no wrong note, typically within 5 s. Solid: 3 in 4. Fading: not tested in 3 weeks.',
       ear:'Each interval and chord quality is graded on its own, from Hear the interval and Hear the chord. Mastered: 9 of your last 10 right, typically within 4 s (5 s for chords). Solid: 3 in 4 right. Fading: not heard in 3 weeks.',
       scales:'The drill names a random scale and position in your weakest area. Tapping it out, each string of the position is graded on its own: it is clean in a try when you found its notes with no wrong tap on the way; it is solid at 3 of its last 4 tries clean in that area, mastered at 9 of 10 and typically under 1.5 s a note. A wrong tap counts against the note you were most likely after, and Show me against the notes you hadn’t found. Playing it: solid once clean at 80 bpm (in the drill or a tempo test) or rated well twice, mastered at 110 bpm or once you know it. Fading: not practised in 3 weeks.'}[c.layer];
     const ear = c.layer !== 'ear' ? '' : v.zones.map(zz => `<div class="mchips"><span class="rl">${zz.z[2]}</span>${zz.items.map(x => `<span class="mchip m${x.lvl}${x.fading ? ' mf' : ''}" title="${LV[x.lvl]}${x.fading ? ', fading' : ''}${x.n ? `: ${x.ok} of the last ${x.n} right` : ''}">${x.lab}${x.n ? `<small>${x.ok}/${x.n}</small>` : ''}</span>`).join('')}</div>`).join('');
@@ -342,7 +348,8 @@ const Mastery = (() => {
 
   /* how much the chord quiz should lean on a root here: untried or shaky areas most, mastered ones least */
   function chordWeight(s, f){ const k = keyOf('chords', s, f), c = k && view('chords').cells.get(k); return !c ? 1 : [4, 3, 1.6, 1][c.lvl] * (c.fading ? 2 : 1); }
-  const api = {LAYERS, chordWeight, drill:() => drill, drillNew, drillMark, tap, LV, cfg, grade, cells, scaleAreas, view, gaps, start, on, dot, tapText, legend, card, handle, zones};
+  function triWeight(g, f){ const k = keyOf('triads', g, f), c = k && view('triads').cells.get(k); return !c ? 1 : [4, 3, 1.6, 1][c.lvl] * (c.fading ? 2 : 1); }
+  const api = {LAYERS, chordWeight, triWeight, drill:() => drill, drillNew, drillMark, tap, LV, cfg, grade, cells, scaleAreas, view, gaps, start, on, dot, tapText, legend, card, handle, zones};
   if (window.fretboardAtlas) window.fretboardAtlas.mastery = api;
   return api;
 })();

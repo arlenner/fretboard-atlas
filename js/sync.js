@@ -204,6 +204,7 @@ panel.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
   if (handlePractice(b.dataset.act, b)) return;
   const act = b.dataset.act, i = +b.dataset.i, L = state.layers[i], v = b.dataset.v;
+  if (Triads.handleLayer(act, b, L)) { state.tap = null; render(); return; }
   switch (act) {
     case 'sec': { const cur = (state.secOpen || {})[L.id] !== undefined ? state.secOpen[L.id] : i === 0 ? 'root' : 'type'; const keep = {}; state.layers.forEach(x => { if ((state.secOpen || {})[x.id] !== undefined) keep[x.id] = state.secOpen[x.id]; }); keep[L.id] = cur === v ? null : v; state.secOpen = keep; break; }
     case 'glearn': guideStart(L.type, L.root); return;

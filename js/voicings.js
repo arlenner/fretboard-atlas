@@ -231,7 +231,7 @@ function lessonsToNps(){
   });
   saveReview(); save();
 }
-function focusFor(L){ return L.kind === 'scale' ? scalePosFor(L) : voicingFor(L); }
+function focusFor(L){ return Triads.on(L) ? Triads.focus(L) : L.kind === 'scale' ? scalePosFor(L) : voicingFor(L); }
 
 /* ================= pinboard ================= */
 let toastTimer = null;

@@ -181,7 +181,7 @@ function renderBoard(){
   const heatAgg = heatOn && !quiz && !pickMode && !cmpMode ? quizAgg(state.heatFam || 'all') : null;
   const mastV = !heatAgg && !pickMode && !cmpMode && Mastery.on();      // Practice, The neck: how well you know each fret
   const fv = pickMode || cmpMode || quiz || heatAgg || mastV ? null : follow;
-  const foci = (pickMode || cmpMode || quiz || heatAgg || mastV || fv) ? [] : state.layers.map((L, i) => L.visible && (L.kind === 'chord' || L.kind === 'scale') && L.pos ? Object.assign({i}, focusFor(L)) : null).filter(Boolean);
+  const foci = (pickMode || cmpMode || quiz || heatAgg || mastV || fv) ? [] : state.layers.map((L, i) => L.visible && (L.kind === 'chord' || L.kind === 'scale') && (L.pos || Triads.on(L)) ? Object.assign({i}, focusFor(L)) : null).filter(Boolean);
   const focus = foci.length > 0;
   const voiced = foci.filter(F => F.shape && !F.scale);             // chord layers showing one voicing
   const solo = state.layers.filter(L => L.visible).length === 1;   // nothing else on the neck: the chord's other tones are shown too
@@ -337,6 +337,7 @@ function renderBoard(){
   }
   const posNote = F => {
     const P = state.layers[F.i], who = foci.length > 1 ? layerTitle(P) + ': ' : '';
+    if (F.tri) return Triads.legend(P, who);
     if (isArp(P)) return `<span class="lg-tip">${who || 'Arpeggio: '}${cagedOf(P.pos).n} shape, root on the ${strOrd(P.pos.s || 0)} string, fret ${P.pos.f} · frets ${F.lo}–${F.hi} · ${P.pos.style === 'nps' ? 'sweep' : 'chord shape'}</span>`;
     if (F.scale) return `<span class="lg-tip">${who}Position ${scalePositions(P).find(p => p.f === P.pos.f)?.n || ''} · frets ${F.lo}–${F.hi} · ${P.pos.style === 'nps' ? (layerLabels(P).length >= 7 ? '3' : '2') + ' notes per string' : 'box'}</span>`;
     return `<span class="lg-tip">${who || 'Position: '}root on the ${strOrd(P.pos.s)} string, fret ${P.pos.f}${F.shape ? ' · <b>' + tabText(F.shape) + '</b>' : ' · no playable shape here, showing chord tones'}</span>`;
@@ -485,11 +486,11 @@ function layerCard(L, i){
   // on a phone only one section of the card is open at a time; a line of buttons shows what each is set to
   const secOpen = (state.secOpen || {})[L.id] !== undefined ? state.secOpen[L.id] : i === 0 ? 'root' : 'type';
   const sec = k => `<div class="sec${secOpen === k ? ' open' : ''}" data-sec="${k}">`;
-  const posT = !L.pos ? 'whole neck' : L.kind === 'chord' ? `${strOrd(L.pos.s)} · ${L.pos.f}` : isArp(L) ? `${cagedOf(L.pos).n} shape` : `fret ${L.pos.f}`;
+  const posT = Triads.on(L) ? 'triads' : !L.pos ? 'whole neck' : L.kind === 'chord' ? `${strOrd(L.pos.s)} · ${L.pos.f}` : isArp(L) ? `${cagedOf(L.pos).n} shape` : `fret ${L.pos.f}`;
   if (L.kind !== 'notes') {
     const typeT = L.kind === 'chord' ? CHORDS[L.type].sym || 'major' : L.kind === 'scale' ? (SCALES[L.type].arp ? (CHORDS[SCALES[L.type].chord].sym || 'major') + ' arp' : SCALES[L.type].short || SCALES[L.type].name) : '';
     const tabs = [['root', 'Root', pn(rn)], L.kind === 'intervals' ? null : ['type', 'Type', typeT],
-      L.kind === 'chord' || (L.kind === 'scale' && L.type !== 'chromatic') ? ['pos', 'Position', posT] : null,
+      L.kind === 'chord' || (L.kind === 'scale' && L.type !== 'chromatic') ? ['pos', 'Position', posT] : null, Triads.can(L) ? ['tri', 'Triads', Triads.summary(L)] : null,
       ['flt', 'Notes', L.hidden.length ? `${layerLabels(L).length - L.hidden.length} of ${layerLabels(L).length}` : 'all'],
       L.kind === 'scale' && !isArp(L) && L.type !== 'chromatic' ? ['fit', 'Chords', 'in this scale'] : L.kind === 'chord' ? ['fit', 'Scales', 'that fit'] : null].filter(Boolean);
     h += `<div class="lsum">${tabs.map(([k, a, v]) => `<button type="button" data-act="sec" data-i="${i}" data-v="${k}" aria-expanded="${secOpen === k}"><small>${a}</small><b>${v}</b></button>`).join('')}</div>`;
@@ -562,6 +563,7 @@ function layerCard(L, i){
       }
     }
   }
+  if (Triads.can(L)) h += sec('tri') + fold('tri', 'Triads on three strings', Triads.summary(L), Triads.cardHtml(L, i), true, 'insec') + '</div>';
   if (L.kind === 'notes') {
     let n = '';
     for (let pc = 0; pc < 12; pc++) n += `<button type="button" class="chip${L.notes.includes(pc) ? ' on' : ''}" data-act="note" data-i="${i}" data-v="${pc}">${pn(noteName(pc))}</button>`;
