@@ -493,6 +493,42 @@
     click('[data-act="qstop"]'); click('[data-act="qstart"]'); click('[data-act="qskip"]');
     eq('Skip shows the ones not found', qa('.dot.mmiss').length, Q().q.targets.length);
     click('[data-act="qstop"]');
+    // a whole string: fret by fret, low to high
+    answers = []; click('[data-act="qtype"][data-v="name-string"]'); click('[data-act="qstart"]');
+    const ns = Q().q;
+    eq('frets 0–12 of one string', [ns.lo, ns.hi, ns.cells.length, ns.cells.every(c => c.s === ns.s)].join(), '0,12,13,true');
+    eq('one fret asked, the rest still to come', [qa('.dot.qask').length, qa('.dot.qnext').length].join(), '1,12');
+    has('it asks the open string first', txt('#strip'), `${['6th','5th','4th','3rd','2nd','1st'][ns.s]} string: name fret 0`);
+    ns.cells.forEach((c, i) => click(`#strip .qa[data-v="${(tunm[ns.s] + c.f + (i === 3 ? 1 : 0)) % 12}"]`));
+    eq('an answer per fret, one wrong', [answers.length, answers.filter(a => a.ok).length, answers.every(a => a.q === 'name-string' && a.s === ns.s)].join(), '13,12,true');
+    eq('the wrong one shows red', [qa('.dot.qbad').length, qa('.dot.qok').length, Q().n].join(), '1,12,1');
+    eq('it counts for Note names', M.cells('notes').get(ns.s + ':3').n, 1);
+    click('[data-act="qstop"]'); click('[data-act="qstart"]'); click('[data-act="qskip"]');
+    eq('Skip counts every fret left as missed', answers.filter(a => a.skip).length, 13);
+    click('[data-act="qstop"]');
+    // name every interval marked around a root
+    answers = []; click('[data-act="qtype"][data-v="name-around"]'); click('[data-act="qstart"]');
+    const na = Q().q;
+    eq('a spot per interval, each the right distance, within 4 frets', na.cells.length >= 4 && new Set(na.cells.map(c => c.iv)).size === na.cells.length && na.cells.every(c => Math.abs(c.f - na.root.f) <= 4 && (tunm[c.s] + c.f - na.rpc + 120) % 12 === c.iv), true);
+    eq('root, one asked, the rest marked', [qa('.dot.root').length, qa('.dot.qask').length, qa('.dot.qnext').length].join(), `1,1,${na.cells.length - 1}`);
+    has('it asks around the root', txt('#strip'), 'which interval is the');
+    na.cells.forEach((c, i) => click(`#strip .qa[data-v="${i === 0 ? (c.iv === 7 ? 5 : 7) : c.iv}"]`));
+    eq('an answer per spot, the first wrong', [answers.length, answers.filter(a => a.ok).length, answers[0].ok, answers.every(a => a.q === 'name-around' && a.iv != null)].join(), `${na.cells.length},${na.cells.length - 1},false,true`);
+    eq('the wrong one shows its interval in red', q('.dot.qbad').textContent, ivLabel(na.cells[0].iv));
+    eq('it counts for Intervals', M.cells('ivs').get(na.cells[1].s + ':' + na.cells[1].f).n >= 1, true);
+    click('[data-act="qstop"]');
+    // every place the exact pitch sounds
+    answers = []; click('[data-act="qtype"][data-v="same-pitch"]'); click('[data-act="qstart"]');
+    const sp = Q().q;
+    eq('the same pitch, one or more others, in range', sp.targets.length >= 1 && sp.targets.every(c => tunm[c.s] + c.f === sp.m && c.f <= 12 && !(c.s === sp.root.s && c.f === sp.root.f)), true);
+    has('it asks for this exact note', txt('#strip'), 'this exact');
+    const oct = [0, 1, 2, 3, 4, 5].flatMap(s => Array.from({length:13}, (_, f) => ({s, f}))).find(c => tunm[c.s] + c.f === sp.m + 12 || tunm[c.s] + c.f === sp.m - 12);
+    if (oct) { cell(oct.s, oct.f); has('the same name an octave off is wrong, and says so', txt('#toast'), 'octave'); eq('counted wrong', answers[0].ok, false); }
+    sp.targets.forEach(c => cell(c.s, c.f)); eq('all found', [Q().n, answers.filter(a => a.ok).length].join(), '1,' + sp.targets.length);
+    click('[data-act="qstop"]'); click('[data-act="qstart"]'); click('[data-act="qskip"]');
+    eq('Skip shows the ones not found', qa('.dot.mmiss').length, Q().q.targets.length);
+    click('[data-act="qstop"]');
+    eq('the new ones feed their layers', ['name-string', 'same-pitch'].every(t => M.LAYERS.find(l => l.id === 'notes').types.includes(t)) && M.LAYERS.find(l => l.id === 'ivs').types.includes('name-around'), true);
     eq('both feed their mastery layers', M.LAYERS.find(l => l.id === 'notes').types.includes('name-fret') && M.LAYERS.find(l => l.id === 'ivs').types.includes('all-interval'), true);
     answers = ans0; S.tuning = tun0; click('[data-act="qtype"][data-v="find-note"]');
   });

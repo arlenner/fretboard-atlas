@@ -588,8 +588,12 @@ function handlePractice(act, b){
     case 'qskip':
       if (!quiz || quiz.lock) return true;
       if (quiz.type === 'build-triad') { Triads.giveUp(); render(); return true; }      // shows the shape and counts it missed
-      if (quiz.type === 'name-fret') { const q = quiz.q; for (let s = nfCur(q); s >= 0; s = nfCur(q)) { const pc = mod(TUNINGS[state.tuning].midi[s] + q.f); recAnswer({ok:false, s, f:q.f, pc, skip:true}); q.res.push({ok:false, picked:-1}); quiz.bad++; } quiz.lock = true; quiz.reveal = {ok:false}; quizScored(); render(); return true; }
-      if (quiz.type === 'all-interval') { const q = quiz.q; q.targets.filter(c => !q.found.some(x => x.s === c.s && x.f === c.f)).forEach(c => recAnswer({ok:false, s:c.s, f:c.f, iv:q.iv, skip:true})); quiz.bad++; quiz.lock = true; quiz.reveal = {ok:false}; quizScored(); render(); return true; }
+      if (QSEQ.includes(quiz.type)) {      // every spot not yet named counts as missed
+        const q = quiz.q;
+        for (let i = nfCur(q); i >= 0; i = nfCur(q)) { const c = q.cells[i]; recAnswer(Object.assign({ok:false, s:c.s, f:c.f, skip:true}, quiz.type === 'name-around' ? {iv:c.iv} : {pc:mod(TUNINGS[state.tuning].midi[c.s] + c.f)})); q.res.push({ok:false, picked:-1}); quiz.bad++; }
+        quiz.lock = true; quiz.reveal = {ok:false}; quizScored(); render(); return true;
+      }
+      if (quiz.type === 'all-interval' || quiz.type === 'same-pitch') { const q = quiz.q; q.targets.filter(c => !q.found.some(x => x.s === c.s && x.f === c.f)).forEach(c => recAnswer(Object.assign({ok:false, s:c.s, f:c.f, skip:true}, quiz.type === 'same-pitch' ? {pc:q.pc} : {iv:q.iv}))); quiz.bad++; quiz.lock = true; quiz.reveal = {ok:false}; quizScored(); render(); return true; }
       {  // a skip counts as a miss for whatever was asked
         const q = quiz.q;
         if (quiz.type === 'find-note') q.targets.filter(c => !q.found.some(x => x.s === c.s && x.f === c.f)).forEach(c => recAnswer({ok:false, s:c.s, f:c.f, pc:q.pc, skip:true}));

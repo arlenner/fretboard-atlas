@@ -7,8 +7,8 @@ const Mastery = (() => {
   const D = 864e5, FADE = 21 * D, WIN = 10;
   /* id, name, the quizzes that count, how fast a mastered answer is (ms), the quizzes "Work on the gaps" runs, what a slot is */
   const LAYERS = [
-    {id:'notes', name:'Note names', types:['find-note', 'name-note', 'name-fret'], ms:2500, run:['name-note', 'find-note', 'name-fret'], unit:'spots'},
-    {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'all-interval', 'ear-find'], ms:3500, run:['find-interval', 'name-interval', 'all-interval'], unit:'spots'},
+    {id:'notes', name:'Note names', types:['find-note', 'name-note', 'name-fret', 'name-string', 'same-pitch'], ms:2500, run:['name-note', 'find-note', 'name-fret', 'name-string', 'same-pitch'], unit:'spots'},
+    {id:'ivs', name:'Intervals', types:['find-interval', 'name-interval', 'all-interval', 'name-around', 'ear-find'], ms:3500, run:['find-interval', 'name-interval', 'all-interval', 'name-around'], unit:'spots'},
     {id:'chords', name:'Chords', types:['name-chord'], ms:7000, run:['name-chord'], unit:'root areas'},
     {id:'triads', name:'Triads', types:['build-triad'], ms:5000, run:['build-triad'], unit:'string groups'},
     {id:'scales', name:'Scale positions', types:[], ms:0, run:[], unit:'strings'},

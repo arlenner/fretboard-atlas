@@ -141,7 +141,13 @@ const QUIZ_TYPES = {
   'build-triad':   {name:'Build the triad',   desc:'A triad, its inversion and three strings are named. Tap its three notes.'},
   'name-fret':     {name:'Name a whole fret', desc:'One fret, every string. Name each note, low string to high.'},
   'all-interval':  {name:'Find every interval', desc:'A root is shown and played. Tap every place its interval sits within 4 frets, on any string.', plays:true},
+  'name-string':   {name:'Name a whole string', desc:'One string, fret by fret. Name each note, low fret to high.'},
+  'name-around':   {name:'Name everything around a root', desc:'A root and the notes within 4 frets of it are marked. Name each one\'s interval.', plays:true},
+  'same-pitch':    {name:'Every place this pitch is', desc:'A note is shown and played. Tap every other place that sounds the same pitch, not just the same name.', plays:true},
 };
+/* quizzes that ask about marked spots one at a time, in order (q.cells, q.res) */
+const QSEQ = ['name-fret', 'name-string', 'name-around'];
+const NOTE_QS = ['find-note', 'name-note', 'name-fret', 'name-string', 'same-pitch'];
 const EAR_CHORDS = [['maj','Major'], ['min','Minor'], ['7','Dominant 7'], ['maj7','Major 7'], ['m7','Minor 7'], ['m7b5','Half-dim'], ['dim','Diminished'], ['aug','Augmented']];
 /* play the current ear question (always audible, even with tap sounds muted) */
 function quizPlay(){ preview(quizPlayNow); }
@@ -152,7 +158,8 @@ function quizPlayNow(){
   else if (quiz.type === 'ear-chord') strumMidis(chordMidis(q.root, EAR_CHORDS[q.ci][0]), 0.045, true);
   else if (quiz.type === 'ear-find') { pluck(tun[q.root.s] + q.root.f, 0, true); pluck(q.targetMidi, 0.8, true); }
   else if (quiz.type === 'name-chord') ChordQuiz.play();
-  else if (quiz.type === 'find-interval' || quiz.type === 'all-interval') pluck(tun[q.root.s] + q.root.f, 0, true);      // the root, so you hear where you're starting from
+  else if (quiz.type === 'same-pitch') pluck(q.m, 0, true);
+  else if (quiz.type === 'find-interval' || quiz.type === 'all-interval' || quiz.type === 'name-around') pluck(tun[q.root.s] + q.root.f, 0, true);      // the root, so you hear where you're starting from
   else if (quiz.type === 'name-interval') { const rm = tun[q.root.s] + q.root.f; pluck(rm, 0, true); pluck(rm + q.iv, 0.75, true); }      // the root, then the interval above it
 }
 const QUIZ_RANGES = {'0-5':[0, 5], '0-12':[0, 12], '0-24':[0, 24]};
@@ -166,9 +173,11 @@ const qCells = () => {
   return out;
 };
 const qPc = c => mod(TUNINGS[state.tuning].midi[c.s] + c.f);
-const qIn = (s, f) => { const [lo, hi] = QUIZ_RANGES[quiz.range]; return f >= lo && f <= hi && (quiz.type !== 'build-triad' || Triads.qOn(s, f)) && (quiz.type !== 'name-fret' || !quiz.q || f === quiz.q.f); };
-// a whole fret: the string being asked about now (low to high), or none once it's done
-const nfCur = q => q.res.length < nStr() ? q.res.length : -1;
+const qIn = (s, f) => { const [lo, hi] = QUIZ_RANGES[quiz.range]; return f >= lo && f <= hi && (quiz.type !== 'build-triad' || Triads.qOn(s, f)) && (quiz.type !== 'name-fret' || !quiz.q || f === quiz.q.f) && (quiz.type !== 'name-string' || !quiz.q || (s === quiz.q.s && f >= quiz.q.lo && f <= quiz.q.hi)); };
+// a sequence quiz: which of q.cells is being asked about now, or -1 once it's done
+const nfCur = q => q.res.length < q.cells.length ? q.res.length : -1;
+// the frets a whole-string question covers: the range, at most 13 frets (an octave) at a time
+const nsWindows = range => range === '0-5' ? [[0, 5]] : range === '0-12' ? [[0, 12]] : [[0, 12], [12, 24]];
 const ivLabel = iv => pl(INTERVALS[iv]);
 function quizStart(opts){
   const cfg = state.quizCfg, len = QUIZ_LENGTHS[cfg.length];
@@ -200,7 +209,30 @@ function quizNext(){
       const [lo, hi] = QUIZ_RANGES[quiz.range], fs = []; for (let f = lo; f <= hi; f++) fs.push(f);
       const f = agg ? weightedPick(fs, x => tun.reduce((a, _, s) => a + W(agg.cells.get(s + ':' + x)), 0)) : rnd(fs);
       if (last && last.f === f && fs.length > 1) continue;
-      quiz.q = {f, res:[]};
+      quiz.q = {f, cells:tun.map((_, s) => ({s, f})), res:[]};
+    } else if (quiz.type === 'name-string') {
+      // a string, leaning on the ones whose spots you know least
+      const [lo, hi] = rnd(nsWindows(quiz.range)), ss = tun.map((_, s) => s), fs = []; for (let f = lo; f <= hi; f++) fs.push(f);
+      const s = agg ? weightedPick(ss, x => fs.reduce((a, f) => a + W(agg.cells.get(x + ':' + f)), 0)) : rnd(ss);
+      if (last && last.s === s && ss.length > 1 && tries < 30) continue;
+      quiz.q = {s, lo, hi, cells:fs.map(f => ({s, f})), res:[]};
+    } else if (quiz.type === 'name-around') {
+      // one spot for each interval in the pool, within 4 frets of the root, asked in a shuffled order
+      const root = rnd(cells), rpc = qPc(root), out = [];
+      pool.forEach(iv => {
+        const near = cells.filter(c => !(c.s === root.s && c.f === root.f) && Math.abs(c.f - root.f) <= 4 && qPc(c) === mod(rpc + iv) && !out.some(o => o.s === c.s && o.f === c.f));
+        if (near.length) out.push(Object.assign({iv}, pickCell(near)));
+      });
+      if (out.length < Math.min(4, pool.length)) continue;
+      for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [out[i], out[j]] = [out[j], out[i]]; }
+      quiz.q = {root, rpc, cells:out, res:[]};
+    } else if (quiz.type === 'same-pitch') {
+      // every other place on the neck (in range) that sounds this exact pitch
+      const root = pickCell(cells), m = tun[root.s] + root.f;
+      const targets = cells.filter(c => !(c.s === root.s && c.f === root.f) && tun[c.s] + c.f === m);
+      if (!targets.length || (targets.length < 2 && tries < 30)) continue;
+      if (last && last.m === m && tries < 40) continue;
+      quiz.q = {root, m, pc:mod(m), targets, found:[]};
     } else if (quiz.type === 'all-interval') {
       // every place the interval sits within 4 frets of the root, in octaves and on other strings: at least two of them
       const iv = pickIv(), root = rnd(cells), rpc = qPc(root);
@@ -256,6 +288,9 @@ function quizPrompt(){
     case 'name-chord': return 'Name this chord';
     case 'build-triad': return Triads.prompt(q);
     case 'name-fret': { const s = nfCur(q); return s < 0 ? `Fret ${q.f}: ${q.res.filter(r => r.ok).length} of ${q.res.length} right` : `Fret ${q.f}: name the ${strOrd(s)} string <small>(${s + 1} of ${nStr()})</small>`; }
+    case 'name-string': { const i = nfCur(q), where = `${strOrd(q.s)} string`; return i < 0 ? `${where}, frets ${q.lo}–${q.hi}: ${q.res.filter(r => r.ok).length} of ${q.res.length} right` : `${where}: name fret ${q.cells[i].f} <small>(${i + 1} of ${q.cells.length})</small>`; }
+    case 'name-around': { const i = nfCur(q); return i < 0 ? `Around ${pn(noteName(q.rpc))}: ${q.res.filter(r => r.ok).length} of ${q.res.length} right` : `Around ${pn(noteName(q.rpc))}: which interval is the <b>?</b> <small>(${i + 1} of ${q.cells.length})</small>`; }
+    case 'same-pitch': return `Find every other place this exact <b>${pn(noteName(q.pc))}</b> sounds · ${q.found.length}/${q.targets.length}`;
     case 'all-interval': return `Find every <b>${ivLabel(q.iv)}</b> of ${pn(noteName(q.rpc))} · ${q.found.length}/${q.targets.length}`;
     case 'ear-find': return `Listen: ${pn(noteName(q.rpc))}, then a higher note. Tap it.`;
     default: return `Interval from ${pn(noteName(q.rpc))} to the ?`;
@@ -275,7 +310,11 @@ function quizTap(s, f){
   const q = quiz.q, pc = mod(TUNINGS[state.tuning].midi[s] + f);
   preview(() => pluck(TUNINGS[state.tuning].midi[s] + f));      // each tap cuts what was ringing
   if (quiz.type === 'build-triad') Triads.tap(s, f);
-  else if (quiz.type === 'all-interval') {
+  else if (quiz.type === 'same-pitch') {
+    if ((s === q.root.s && f === q.root.f) || q.found.some(c => c.s === s && c.f === f)) return;
+    if (q.targets.some(c => c.s === s && c.f === f)) { recAnswer({ok:true, s, f, pc:q.pc}); q.found.push({s, f}); quiz.ok++; if (q.found.length === q.targets.length) { quiz.lock = true; quizScored(); } }
+    else { recAnswer({ok:false, s, f, pc:q.pc, as:pc}); quiz.bad++; quizFlash(s, f, false); if (pc === q.pc) toast(TUNINGS[state.tuning].midi[s] + f > q.m ? 'Right name, but an octave higher.' : 'Right name, but an octave lower.'); }
+  } else if (quiz.type === 'all-interval') {
     if ((s === q.root.s && f === q.root.f) || q.found.some(c => c.s === s && c.f === f)) return;
     if (q.targets.some(c => c.s === s && c.f === f)) { recAnswer({ok:true, s, f, iv:q.iv}); q.found.push({s, f}); quiz.ok++; if (q.found.length === q.targets.length) { quiz.lock = true; quizScored(); } }
     else { recAnswer({ok:false, s, f, iv:q.iv, as:mod(pc - q.rpc)}); quiz.bad++; quizFlash(s, f, false); if (pc === mod(q.rpc + q.iv)) toast('Right note, but stay within 4 frets of the root.'); }
@@ -298,12 +337,13 @@ function quizTap(s, f){
 function quizAnswer(v){
   if (!quiz || quiz.lock) return;
   const q = quiz.q;
-  if (quiz.type === 'name-fret') {      // one string at a time, low to high; a wrong name is shown and it moves on
-    const s = nfCur(q); if (s < 0) return;
-    const pc = mod(TUNINGS[state.tuning].midi[s] + q.f), ok = v === pc;
-    recAnswer(Object.assign({ok, s, f:q.f, pc}, ok ? {} : {as:v}));
+  if (QSEQ.includes(quiz.type)) {      // one marked spot at a time, in order; a wrong answer is shown and it moves on
+    const i = nfCur(q); if (i < 0) return;
+    const c = q.cells[i], m = TUNINGS[state.tuning].midi[c.s] + c.f, pc = mod(m);
+    const ok = quiz.type === 'name-around' ? v === c.iv : v === pc;
+    recAnswer(Object.assign({ok, s:c.s, f:c.f}, quiz.type === 'name-around' ? {iv:c.iv} : {pc}, ok ? {} : {as:v}));
     q.res.push({ok, picked:v}); if (ok) quiz.ok++; else quiz.bad++;
-    preview(() => pluck(TUNINGS[state.tuning].midi[s] + q.f));
+    preview(() => pluck(m));
     if (nfCur(q) < 0) { quiz.lock = true; quiz.reveal = {ok:q.res.every(r => r.ok)}; quizScored(); }
     render(); return;
   }
@@ -358,11 +398,18 @@ function quizDot(s, f){
   const root = (c) => c && c.s === s && c.f === f;
   if (quiz.type === 'name-chord') return ChordQuiz.dot(s, f);
   if (quiz.type === 'build-triad') return Triads.dot(s, f);
-  if (quiz.type === 'name-fret') {
-    if (f !== q.f) return '';
-    const r = q.res[s];
-    if (r) return `<span class="dot ${r.ok ? 'qok' : 'qbad'}" aria-label="${r.ok ? 'right' : 'wrong'}, ${name}">${name}</span>`;
-    return s === nfCur(q) ? '<span class="dot qask">?</span>' : '<span class="dot qnext" aria-label="still to name"></span>';
+  if (QSEQ.includes(quiz.type)) {
+    if (q.root && root(q.root)) return `<span class="dot sv s1 root" style="--c:var(--i0)">${shapeSvg(1)}${state.labelMode === 'note' ? pn(noteName(q.rpc)) : 'R'}</span>`;
+    const i = q.cells.findIndex(root); if (i < 0) return '';
+    const r = q.res[i], lab = quiz.type === 'name-around' ? ivLabel(q.cells[i].iv) : name;
+    if (r) return `<span class="dot ${r.ok ? 'qok' : 'qbad'}" aria-label="${r.ok ? 'right' : 'wrong'}, ${lab}">${lab}</span>`;
+    return i === nfCur(q) ? '<span class="dot qask">?</span>' : '<span class="dot qnext" aria-label="still to name"></span>';
+  }
+  if (quiz.type === 'same-pitch') {
+    if (root(q.root)) return `<span class="dot sv s1 root" style="--c:var(--i0)">${shapeSvg(1)}${name}</span>`;
+    if (q.found.some(root)) return `<span class="dot qok">${name}</span>`;
+    if (quiz.reveal && q.targets.some(root)) return `<span class="dot mdr mmiss" aria-label="missed, ${name}">${name}</span>`;
+    return '';
   }
   if (quiz.type === 'all-interval') {
     if (root(q.root)) return `<span class="dot sv s1 root" style="--c:var(--i0)">${shapeSvg(1)}${state.labelMode === 'note' ? pn(noteName(q.rpc)) : 'R'}</span>`;
@@ -395,7 +442,7 @@ function quizDot(s, f){
 function quizStripHtml(){
   const q = quiz.q;
   let answers = '';
-  if (quiz.type === 'name-note' || quiz.type === 'name-fret') answers = [0,1,2,3,4,5,6,7,8,9,10,11].map(pc => {
+  if (quiz.type === 'name-note' || quiz.type === 'name-fret' || quiz.type === 'name-string') answers = [0,1,2,3,4,5,6,7,8,9,10,11].map(pc => {
     const st = quiz.reveal ? (pc === q.pc ? ' right' : pc === quiz.reveal.picked ? ' wrong' : '') : '';
     return `<button type="button" class="ib qa${st}" data-act="qans" data-v="${pc}">${pn(noteName(pc))}</button>`;
   }).join('');
@@ -403,7 +450,7 @@ function quizStripHtml(){
     const st = quiz.reveal ? (ci === q.ci ? ' right' : ci === quiz.reveal.picked ? ' wrong' : '') : '';
     return `<button type="button" class="ib qa${st}" data-act="qans" data-v="${ci}">${label}</button>`;
   }).join('');
-  if (quiz.type === 'name-interval' || quiz.type === 'ear-interval') answers = quizIvs().map(iv => {
+  if (quiz.type === 'name-interval' || quiz.type === 'ear-interval' || quiz.type === 'name-around') answers = quizIvs().map(iv => {
     const st = quiz.reveal ? (iv === q.iv ? ' right' : iv === quiz.reveal.picked ? ' wrong' : '') : '';
     return `<button type="button" class="ib qa${st}" data-act="qans" data-v="${iv}" title="${intervalName(iv)}">${ivLabel(iv)}</button>`;
   }).join('');
@@ -432,8 +479,8 @@ function recAnswer(o){
 }
 const FAMILIES = {
   all:{label:'Everything', types:null},
-  notes:{label:'Note names', types:['find-note','name-note','name-fret']},
-  intervals:{label:'Intervals', types:['find-interval','name-interval','all-interval','ear-find','ear-interval']},
+  notes:{label:'Note names', types:NOTE_QS},
+  intervals:{label:'Intervals', types:['find-interval','name-interval','all-interval','name-around','ear-find','ear-interval']},
   ear:{label:'Ear training', types:['ear-interval','ear-chord','ear-find']},
   chords:{label:'Chords', types:['name-chord','build-triad','ear-chord']}
 };
@@ -450,8 +497,8 @@ function quizAgg(family, only){
   rows.forEach(a => {
     const hasCell = a.s != null && a.f != null && (a.tun || 'std') === state.tuning;
     if (hasCell) { add(cells, a.s + ':' + a.f, a); add(strings, a.s, a); add(zones, ZONES.findIndex(z => a.f >= z[0] && a.f <= z[1]), a); }
-    const pc = a.pc != null ? a.pc : hasCell && (a.q === 'name-note' || a.q === 'find-note' || a.q === 'name-fret') ? mod(tun[a.s] + a.f) : null;
-    if (a.q === 'find-note' || a.q === 'name-note' || a.q === 'name-fret') add(pcs, a.pc != null ? a.pc : pc, a);
+    const pc = a.pc != null ? a.pc : hasCell && NOTE_QS.includes(a.q) ? mod(tun[a.s] + a.f) : null;
+    if (NOTE_QS.includes(a.q)) add(pcs, a.pc != null ? a.pc : pc, a);
     if (a.iv != null) add(ivs, a.iv, a);
     if (a.ci != null) add(chords, a.ci, a);
     if (a.ct != null && CHORDS[a.ct]) add(cts, a.ct, a);
